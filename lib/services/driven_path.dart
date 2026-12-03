@@ -8,14 +8,20 @@ import '../models/track_point.dart';
 /// stationary jitter / teleports / long gaps, cancel short A↔B courtyard
 /// oscillations. Used for day-card km (and active riding time), not for
 /// drawing the raw red polyline.
+///
+/// Sparse phone exports (e.g. myTracks ~5 min sample) still count as riding
+/// when hop length ÷ time stays in a realistic speed band — a hard 2 km /
+/// 5 min cut used to keep only ~11 km of a ~300 km day.
 const _distance = Distance();
 
 const kPathCompareInterval = Duration(minutes: 1);
 const kPathNoiseFloorM = 15.0;
 const kPathStationarySpeedKmh = 4.0;
 const kMaxRealisticSpeedKmh = 120.0;
-const kMaxSegmentGap = Duration(minutes: 5);
-const kMaxContinuousMeters = 2000.0;
+/// Break only on real pauses / GPS-off stretches. Sparse trackers often
+/// emit a fix every ~5 minutes (± a few seconds); 5:01 used to drop the
+/// whole leg. Overnight and meal stops stay well above this.
+const kMaxSegmentGap = Duration(minutes: 20);
 const kPathOscillationMaxMeters = 120.0;
 const kPathOscillationDot = -0.3;
 const kJumpHardCapMeters = 30000.0;
@@ -115,7 +121,8 @@ DrivenPathLeg? _pathSegment(TrackPoint prev, TrackPoint cur) {
   if (dt.inMilliseconds <= 0 || dt > kMaxSegmentGap) return null;
   final distM = _distance(prev.latLng, cur.latLng);
   if (distM < kPathNoiseFloorM) return null;
-  if (distM >= kMaxContinuousMeters) return null;
+  // No hard metre cap: at a 5–20 min sample interval a real 3–10 km hop is
+  // normal highway/touring. Speed + jump checks below catch teleports.
   if (_isJump(prev, cur)) return null;
   final speedKmh = (distM / (dt.inMilliseconds / 1000.0)) * 3.6;
   if (speedKmh < kPathStationarySpeedKmh || speedKmh > kMaxRealisticSpeedKmh) {

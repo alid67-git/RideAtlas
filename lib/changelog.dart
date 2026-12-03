@@ -26,6 +26,16 @@ class ChangelogEntry {
 
 const kChangelog = <ChangelogEntry>[
   ChangelogEntry(
+    version: 'v1.4.173 beta',
+    date: '2026-12-03',
+    noteTr:
+        'myTracks benzeri seyrek GPX’te gün mesafesi (Day Atlas) artık kısa '
+        'aralıklı gerçek sürüşü atmaz; ~300 km’lik gün ~11 km görünmez.',
+    noteEn:
+        'Day Atlas distance on sparse myTracks-style GPX no longer drops '
+        'real multi-km hops; a ~300 km day is not shown as ~11 km.',
+  ),
+  ChangelogEntry(
     version: 'v1.4.172 beta',
     date: '2026-11-26',
     noteTr:
