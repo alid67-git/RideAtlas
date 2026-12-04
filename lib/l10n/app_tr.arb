@@ -222,6 +222,15 @@
   "showAllRoutesLabel": "Hepsi",
   "mergeRouteDialogTitle": "Birleştirilmiş rota adı",
   "mergedRouteSuffix": "(birleştirildi)",
+  "mergeSavedTitle": "Birleştirilmiş rota kaydedildi",
+  "mergeSavedExportPrompt": "\"{name}\" güncel rotalarınıza eklendi. Dosya olarak da dışa aktarmak ister misiniz?",
+  "@mergeSavedExportPrompt": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "mergeExportNow": "Dışa aktar",
+  "mergeExportLater": "Şimdi değil",
   "routesCountLabel": "{count} rota",
   "@routesCountLabel": {"placeholders": {"count": {"type": "int"}}},
   "recordRideTooltip": "GPS kaydı başlat",

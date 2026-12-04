@@ -124,13 +124,12 @@ List<PreparedExportFile> preparePlanExportFiles({
   required TrackFormat format,
 }) {
   if (plan.scope == DayExportScope.fullRoute) {
-    final days = localDaysInPoints(points);
     final base = fullRouteExportBaseName(points, fallbackName: routeName);
-    // Embed the calendar day(s) in metadata when known; otherwise keep the
-    // library / dialog name for share sheets that show track title.
-    final embedName = days.length == 1
-        ? dayBackupTrackName(days.single)
-        : (routeName.trim().isEmpty ? base : routeName.trim());
+    // File name and GPX/KML track title both follow the library name the
+    // rider chose (merge rename, etc.). Date-only titles stay for
+    // day-scoped / Daily Drive backups below.
+    final embedName =
+        routeName.trim().isEmpty ? base : routeName.trim();
     return [
       PreparedExportFile(
         baseName: base,

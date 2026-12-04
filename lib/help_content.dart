@@ -55,7 +55,10 @@ const _helpSectionsTr = <HelpSection>[
         'seçilenler ilk GPS zamanına göre otomatik sıralanıp tek bir '
         'rotada birleştirilir; bir isim sorulur, orijinal rotalar '
         'silinmez, sadece isimlerine "(birleştirildi)" eklenir; üzerlerindeki '
-        'fotoğraf/videolar da yeni rotaya kopyalanır. Her satırın sağındaki '
+        'fotoğraf/videolar da yeni rotaya kopyalanır. Kayıt güncel '
+        'rotalara eklendikten sonra dosya olarak da dışa aktarmak isteyip '
+        'istemediğiniz sorulur; dışa aktarım verdiğiniz isimle yapılır. '
+        'Her satırın sağındaki '
         '⋮ menüsünden rotayı yeniden adlandırabilir, silebilir veya '
         '"Anormal noktaları düzenle" ile o rotadaki GPS sıçramalarını '
         'gözden geçirebilirsiniz (aşağıda ayrı başlık).',
@@ -330,7 +333,9 @@ const _helpSectionsEn = <HelpSection>[
         'first GPS timestamp and combined into one new route (you\'re '
         'asked for a name); the originals aren\'t deleted, just renamed '
         'with a "(merged)" suffix, and any photos/videos on them are '
-        'copied onto the new route too. The ⋮ menu on each row lets you '
+        'copied onto the new route too. After it is added to your '
+        'current routes, you are asked whether to export a file as well '
+        '— under the name you gave. The ⋮ menu on each row lets you '
         'rename or delete a route, or open "Edit anomalous points" to '
         'review GPS jumps on that specific route (see below).',
   ),
@@ -601,9 +606,12 @@ const _helpSectionsDe = <HelpSection>[
         'zusammengeführt (ein Name wird abgefragt); die Originale werden '
         'nicht gelöscht, nur mit dem Zusatz "(zusammengeführt)" '
         'umbenannt, und Fotos/Videos daran werden ebenfalls auf die neue '
-        'Route kopiert. Über das ⋮-Menü jeder Zeile können Sie eine Route '
-        'umbenennen, löschen oder mit "Anomale Punkte bearbeiten" '
-        'GPS-Ausreißer dieser Route überprüfen (siehe unten).',
+        'Route kopiert. Nachdem sie zu den aktuellen Routen hinzugefügt '
+        'wurde, wirst du gefragt, ob du auch eine Datei exportieren '
+        'möchtest — unter dem vergebenen Namen. Über das ⋮-Menü jeder '
+        'Zeile können Sie eine Route umbenennen, löschen oder mit '
+        '"Anomale Punkte bearbeiten" GPS-Ausreißer dieser Route '
+        'überprüfen (siehe unten).',
   ),
   HelpSection(
     title: 'Kartenansicht',

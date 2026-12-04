@@ -71,19 +71,34 @@ void main() {
       expect(dayExportBaseName(day1), 'RideAtlas_2026-10-12');
     });
 
-    test('full route with two days uses first_last keys', () {
+    test('full route prefers library name over date span', () {
       expect(
         fullRouteExportBaseName(samplePoints(), fallbackName: 'Tour'),
+        'Tour',
+      );
+      expect(
+        fullRouteExportBaseName(
+          samplePoints(),
+          fallbackName: 'Phuket + Krabi',
+        ),
+        'Phuket + Krabi',
+      );
+    });
+
+    test('full route without name falls back to day span keys', () {
+      expect(
+        fullRouteExportBaseName(samplePoints()),
         'RideAtlas_2026-10-12_2026-10-13',
       );
     });
 
-    test('full route with one day uses that day', () {
+    test('full route with one day uses library name when set', () {
       final oneDay = samplePoints().take(2).toList();
       expect(
         fullRouteExportBaseName(oneDay, fallbackName: 'Kayıt 16 Kas 2026'),
-        'RideAtlas_2026-10-12',
+        'Kayıt 16 Kas 2026',
       );
+      expect(fullRouteExportBaseName(oneDay), 'RideAtlas_2026-10-12');
     });
   });
 
@@ -106,7 +121,7 @@ void main() {
       expect(files[1].baseName, 'RideAtlas_2026-10-13');
     });
 
-    test('full route produces a single file named by day span', () {
+    test('full route produces a single file named like the library route', () {
       final plan = const DayExportPlan(
         scope: DayExportScope.fullRoute,
         destination: DayExportDestination.share,
@@ -120,7 +135,9 @@ void main() {
         format: TrackFormat.gpx,
       );
       expect(files.length, 1);
-      expect(files.single.baseName, 'RideAtlas_2026-10-12_2026-10-13');
+      expect(files.single.baseName, 'Tour');
+      final text = String.fromCharCodes(files.single.export.bytes);
+      expect(text, contains('Tour'));
     });
 
     test('selecting only day 1 exports that day alone', () {
