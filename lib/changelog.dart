@@ -26,6 +26,19 @@ class ChangelogEntry {
 
 const kChangelog = <ChangelogEntry>[
   ChangelogEntry(
+    version: 'v1.4.174 beta',
+    date: '2026-12-04',
+    noteTr:
+        'Birleştirilmiş rota dışa aktarırken verdiğiniz isim kullanılır '
+        '(eski “A + B” önerisi değil); kayıt güncel rotalara eklendikten '
+        'sonra dosya dışa aktarma da sorulur. Yeniden adlandırma dosya '
+        'içindeki başlığı da günceller.',
+    noteEn:
+        'Merged-route export uses the name you chose (not the old “A + B” '
+        'suggestion); after it is added to your routes you are asked about '
+        'a file export too. Renaming also updates the title inside the file.',
+  ),
+  ChangelogEntry(
     version: 'v1.4.173 beta',
     date: '2026-12-03',
     noteTr:

@@ -11,8 +11,10 @@ import '../models/gpx_route.dart';
 import '../models/track_point.dart';
 import '../repositories/photo_repository.dart';
 import '../repositories/route_repository.dart';
+import '../services/day_export.dart';
 import '../services/gps_recorder.dart';
 import '../services/gpx_parser.dart';
+import '../services/run_day_export.dart';
 import '../services/track_io.dart';
 import '../widgets/recording_indicator.dart';
 import '../widgets/route_card.dart';
@@ -95,18 +97,20 @@ class _RouteListScreenState extends State<RouteListScreen> {
         ],
       ),
     );
-    if (name == null || name.isEmpty || !mounted) return;
+    final chosenName = name?.trim() ?? '';
+    controller.dispose();
+    if (chosenName.isEmpty || !mounted) return;
 
     final combinedPoints = [for (final e in loaded) ...e.$2];
     final gpx = exportTrack(
-      name: name,
+      name: chosenName,
       points: combinedPoints,
       waypoints: const [],
       format: TrackFormat.gpx,
     );
     final merged = await repo.importFromBytes(
       bytes: Uint8List.fromList(utf8.encode(gpx)),
-      suggestedFileName: '$name.gpx',
+      suggestedFileName: '$chosenName.gpx',
     );
     if (!mounted) return;
 
@@ -124,6 +128,47 @@ class _RouteListScreenState extends State<RouteListScreen> {
           lng: photo.lng,
           type: photo.type,
         );
+      }
+    }
+    if (!mounted) return;
+
+    // Library save already succeeded — offer a file export with the same
+    // chosen title (not the auto “A + B” suggestion).
+    final exportNow = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.mergeSavedTitle),
+        content: Text(l10n.mergeSavedExportPrompt(merged.name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l10n.mergeExportLater),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l10n.mergeExportNow),
+          ),
+        ],
+      ),
+    );
+    if (exportNow == true && mounted) {
+      final destination = await pickExportDestination(context);
+      if (destination != null && mounted) {
+        final format = await pickExportFormat(context);
+        if (format != null && mounted) {
+          await runPreparedDayExport(
+            context: context,
+            plan: DayExportPlan(
+              scope: DayExportScope.fullRoute,
+              destination: destination,
+              selectedDays: const [],
+            ),
+            routeName: merged.name,
+            points: filterImplausiblePoints(combinedPoints),
+            waypoints: const [],
+            format: format,
+          );
+        }
       }
     }
     if (!mounted) return;

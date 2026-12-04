@@ -203,6 +203,15 @@
   "showAllRoutesLabel": "Alle",
   "mergeRouteDialogTitle": "Name der zusammengeführten Route",
   "mergedRouteSuffix": "(zusammengeführt)",
+  "mergeSavedTitle": "Zusammengeführte Route gespeichert",
+  "mergeSavedExportPrompt": "„{name}“ wurde zu deinen aktuellen Routen hinzugefügt. Auch als Datei exportieren?",
+  "@mergeSavedExportPrompt": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "mergeExportNow": "Exportieren",
+  "mergeExportLater": "Nicht jetzt",
   "routesCountLabel": "{count} Strecken",
   "recordRideTooltip": "GPS-Aufzeichnung starten",
   "startRecordingButton": "Aufzeichnung starten",

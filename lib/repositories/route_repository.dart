@@ -230,8 +230,28 @@ class RouteRepository extends ChangeNotifier {
   Future<void> rename(String id, String newName) async {
     final index = _routes.indexWhere((r) => r.id == id);
     if (index == -1) return;
-    _routes[index] = _routes[index].copyWith(name: newName);
-    await _persistIndex();
+    final previous = _routes[index];
+    _routes[index] = previous.copyWith(name: newName);
+    final box = await _openBox();
+    // Keep the stored track title in sync with the library name. Otherwise
+    // a later export / re-import can still show the old auto name (e.g. the
+    // merge dialog's "A + B" suggestion the rider had already changed).
+    final xml = box.get(_contentKey(id));
+    if (xml != null) {
+      try {
+        final parsed = parseTrackXml(xml);
+        final rewritten = exportTrack(
+          name: newName,
+          points: parsed.points,
+          waypoints: parsed.waypoints,
+          format: trackFormatOfXml(xml),
+        );
+        await box.put(_contentKey(id), rewritten);
+      } catch (_) {
+        // Index rename still stands if content rewrite fails.
+      }
+    }
+    await _persistIndex(box);
     notifyListeners();
   }
 

@@ -101,14 +101,22 @@ Uint8List encodeKmz(String kmlXml) {
   return Uint8List.fromList(ZipEncoder().encode(archive));
 }
 
+/// GPX vs KML from the XML root element (KMZ is already decoded to KML text
+/// before this runs).
+TrackFormat trackFormatOfXml(String xmlText) {
+  final rootLocal = XmlDocument.parse(
+    xmlText,
+  ).rootElement.name.local.toLowerCase();
+  return rootLocal == 'kml' ? TrackFormat.kml : TrackFormat.gpx;
+}
+
 /// Parses a track file of either format, detected by sniffing the XML root
 /// element (`<gpx>` vs `<kml>`) so callers don't need to know or store which
 /// format a given route was originally imported as.
 ParsedTrack parseTrackXml(String xmlText) {
-  final rootLocal = XmlDocument.parse(
-    xmlText,
-  ).rootElement.name.local.toLowerCase();
-  return rootLocal == 'kml' ? parseKmlXml(xmlText) : parseGpxXml(xmlText);
+  return trackFormatOfXml(xmlText) == TrackFormat.kml
+      ? parseKmlXml(xmlText)
+      : parseGpxXml(xmlText);
 }
 
 /// Isolate-friendly: parse + drop GPS jump/glitch points in one shot so the

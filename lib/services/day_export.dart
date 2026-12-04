@@ -103,22 +103,29 @@ TrackExport? buildDayTrackExport({
 /// and never a route display name that may contain the save timestamp.
 String dayExportBaseName(DateTime day) => 'RideAtlas_${dayBackupKey(day)}';
 
+/// Sanitizes a library / dialog route title for use as an export file base.
+String sanitizeExportBaseName(String name) {
+  final safe = name.trim().replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+  return safe.isEmpty ? 'RideAtlas' : safe;
+}
+
 /// File base name for a full-route export from [points]' local calendar days.
 ///
-/// One day → `RideAtlas_yyyy-MM-dd`; several → `RideAtlas_first_last`.
-/// Falls back to a sanitized [fallbackName] only when no timed points exist.
+/// Prefers the library route name ([fallbackName]) so a merge the rider
+/// renamed (e.g. away from the auto “A + B” suggestion) exports under that
+/// title — not the date-span fallback. When no name is given: one day →
+/// `RideAtlas_yyyy-MM-dd`; several → `RideAtlas_first_last`.
 String fullRouteExportBaseName(
   List<TrackPoint> points, {
   String? fallbackName,
 }) {
+  final named = (fallbackName ?? '').trim();
+  if (named.isNotEmpty) return sanitizeExportBaseName(named);
+
   final days = localDaysInPoints(points);
   if (days.length == 1) return dayExportBaseName(days.single);
   if (days.length >= 2) {
     return 'RideAtlas_${dayBackupKey(days.first)}_${dayBackupKey(days.last)}';
   }
-  final safe = (fallbackName ?? '').trim().replaceAll(
-    RegExp(r'[\\/:*?"<>|]'),
-    '_',
-  );
-  return safe.isEmpty ? 'RideAtlas' : safe;
+  return 'RideAtlas';
 }
