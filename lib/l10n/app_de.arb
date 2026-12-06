@@ -247,6 +247,7 @@
   "deletePhotoConfirm": "Möchten Sie dieses Foto wirklich löschen?",
   "photoAddFailedGeneric": "Foto konnte nicht hinzugefügt werden: {error}",
   "recordingBackgroundNoticeAndroid": "Die Aufzeichnung läuft mit einer Benachrichtigung auch im Hintergrund weiter, wenn Sie die App minimieren.",
+  "recordingBackgroundNoticeIos": "Mit Standort „Immer“ läuft die Aufzeichnung auch bei gesperrtem Bildschirm weiter (blauer Standortindikator oben).",
   "updateAvailableMessage": "Eine neue Version ist verfügbar ({version}).",
   "@updateAvailableMessage": {"placeholders": {"version": {"type": "String"}}},
   "updateAvailableTitle": "Update verfügbar",

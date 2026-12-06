@@ -71,22 +71,22 @@ const _recordShowMapKey = 'record_show_map';
 const _recordOverlayRouteIdsKey = 'record_overlay_route_ids';
 const _annotationUuid = Uuid();
 
-/// True on a native Android build, where [GpsRecorder] runs a foreground
-/// service and recording survives the app being minimized. Everywhere else
-/// (web, other platforms) recording only continues while this screen is the
-/// active, visible tab/app.
-final _supportsBackgroundRecording =
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+/// True on native Android (foreground service) and native iOS (Core Location
+/// background mode + Always permission). Everywhere else (web, desktop)
+/// recording only continues while this screen is the active, visible tab/app.
+final _supportsBackgroundRecording = !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
 
 /// Records a ride live using [GpsRecorder] and, once finished, saves it
 /// through the same import pipeline as a regular GPX file. [GpsRecorder]
 /// lives above the Navigator (see main.dart's providers), so leaving this
 /// screen - back button, navigating elsewhere - never stops a recording in
 /// progress; [RecordingIndicatorOverlay] shows a floating pill back to it
-/// from anywhere in the app. On Android, the recording itself also survives
-/// the whole app being minimized (a foreground service); on other platforms
-/// it only runs while some tab/window of the app stays open - see
-/// AppLocalizations.recordingForegroundNotice for that case.
+/// from anywhere in the app. On Android the recording survives minimize via a
+/// foreground service; on iOS it continues with Location → Always (blue
+/// status bar indicator). Elsewhere it only runs while a tab/window stays
+/// open — see AppLocalizations.recordingForegroundNotice.
 class RecordScreen extends StatefulWidget {
   const RecordScreen({
     super.key,
@@ -1233,7 +1233,8 @@ class _RecordScreenState extends State<RecordScreen>
 
     _liveLocationSub =
         Geolocator.getPositionStream(
-          locationSettings: _supportsBackgroundRecording
+          locationSettings: !kIsWeb &&
+                  defaultTargetPlatform == TargetPlatform.android
               ? AndroidSettings(
                   accuracy: LocationAccuracy.high,
                   distanceFilter: 0,
@@ -1356,16 +1357,16 @@ class _RecordScreenState extends State<RecordScreen>
     }
   }
 
-  /// Returns true when Android has granted "Allow all the time", or when
-  /// this platform doesn't need it. Shows the settings dialog and returns
-  /// false if the user still only has while-in-use access.
+  /// Returns true when Android/iOS has granted Always / "Allow all the
+  /// time", or when this platform doesn't need it. Shows the settings
+  /// dialog and returns false if the user still only has while-in-use.
   Future<bool> _ensureBackgroundLocationPermission() async {
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
     if (permission == LocationPermission.whileInUse) {
-      // Second, distinct request is how Android exposes "Allow all the time".
+      // Second prompt upgrades to Always (iOS) / Allow all the time (Android).
       permission = await Geolocator.requestPermission();
     }
     if (!mounted) return false;
@@ -2310,9 +2311,11 @@ class _RecordScreenState extends State<RecordScreen>
           boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6)],
         ),
         child: Text(
-          _supportsBackgroundRecording
-              ? l10n.recordingBackgroundNoticeAndroid
-              : l10n.recordingForegroundNotice,
+          !_supportsBackgroundRecording
+              ? l10n.recordingForegroundNotice
+              : defaultTargetPlatform == TargetPlatform.iOS
+                  ? l10n.recordingBackgroundNoticeIos
+                  : l10n.recordingBackgroundNoticeAndroid,
           style: theme.textTheme.bodySmall,
         ),
       );

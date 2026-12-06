@@ -54,7 +54,8 @@ double recordingHudSpeedKmh({
 /// Location's automatic pause made fixes very sparse; every accepted point
 /// briefly showed speed then the next sub-gate hop zeroed it. Use
 /// [AppleSettings] with no distance filter and pause disabled so updates
-/// keep arriving while the screen is on.
+/// keep arriving. Background delivery is declared in Info.plist
+/// (`UIBackgroundModes: location`) and needs Location → Always.
 LocationSettings recordingLocationSettings() {
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
     return AppleSettings(
@@ -62,10 +63,8 @@ LocationSettings recordingLocationSettings() {
       activityType: ActivityType.otherNavigation,
       distanceFilter: 0,
       pauseLocationUpdatesAutomatically: false,
-      // No UIBackgroundModes / Always permission yet — keep false so iOS
-      // does not expect background delivery we have not declared.
-      allowBackgroundLocationUpdates: false,
-      showBackgroundLocationIndicator: false,
+      allowBackgroundLocationUpdates: true,
+      showBackgroundLocationIndicator: true,
     );
   }
   return const LocationSettings(
@@ -81,8 +80,9 @@ enum RecordingStartError {
   serviceDisabled,
   permissionDenied,
 
-  /// Android only: the OS still has the app on "while in use" location
-  /// access. Screen-lock / background recording needs "Allow all the time".
+  /// Android / iOS: the OS still has the app on "while in use" location
+  /// access. Screen-lock / background recording needs "Allow all the time"
+  /// (Android) or "Always" (iOS).
   backgroundPermissionDenied,
 }
 
@@ -283,18 +283,18 @@ class GpsRecorder extends ChangeNotifier {
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
-    if (!kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        permission == LocationPermission.whileInUse) {
+    final needsAlways = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    if (needsAlways && permission == LocationPermission.whileInUse) {
+      // Second prompt upgrades to Always / Allow all the time.
       permission = await Geolocator.requestPermission();
     }
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
       return RecordingStartError.permissionDenied;
     }
-    if (!kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        permission != LocationPermission.always) {
+    if (needsAlways && permission != LocationPermission.always) {
       return RecordingStartError.backgroundPermissionDenied;
     }
 

@@ -1,0 +1,70 @@
+# Mac olmadan iOS → TestFlight / App Store (Codemagic)
+# MediaAtlas ile aynı otomatik imza modeli:
+# App Store Connect API + CERTIFICATE_PRIVATE_KEY (env group: code-signing)
+workflows:
+  ios-testflight:
+    name: iOS TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    integrations:
+      app_store_connect: Codemagic
+    environment:
+      groups:
+        - code-signing
+      vars:
+        BUNDLE_ID: com.rideatlas.rideatlas
+        XCODE_WORKSPACE: Runner.xcworkspace
+        XCODE_SCHEME: Runner
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    cache:
+      cache_paths:
+        - $HOME/.pub-cache
+        - $HOME/Library/Caches/CocoaPods
+    scripts:
+      - name: Set up keychain
+        script: keychain initialize
+      - name: Fetch signing files from Apple
+        script: |
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --create
+      - name: Add certificates to keychain
+        script: keychain add-certificates
+      - name: Set up code signing on Xcode project
+        script: xcode-project use-profiles
+      - name: Get Flutter packages
+        script: |
+          flutter pub get
+          flutter build ios --config-only --release
+      - name: Install CocoaPods
+        script: |
+          if [ -f ios/Podfile ]; then
+            cd ios && pod install
+          else
+            echo "No Podfile (Flutter SPM) — skipping pod install"
+          fi
+      - name: Stamp build name/number from build_info.dart
+        script: |
+          # kAppBuildLabel e.g. "v1.4.175 beta" → 1.4.175 / build 175
+          LABEL=$(grep -oP "(?<=kAppBuildLabel = ')[^']+" lib/build_info.dart)
+          VERSION=$(echo "$LABEL" | sed -E 's/^v//; s/[[:space:]].*$//')
+          BUILD=$(echo "$VERSION" | awk -F. '{print $NF}')
+          echo "FLUTTER_BUILD_NAME=$VERSION" >> "$CM_ENV"
+          echo "FLUTTER_BUILD_NUMBER=$BUILD" >> "$CM_ENV"
+          echo "Stamped iOS version $VERSION ($BUILD) from $LABEL"
+      - name: Build App Store IPA
+        script: |
+          flutter build ipa --release \
+            --build-name="$FLUTTER_BUILD_NAME" \
+            --build-number="$FLUTTER_BUILD_NUMBER" \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false
