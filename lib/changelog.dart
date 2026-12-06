@@ -26,6 +26,20 @@ class ChangelogEntry {
 
 const kChangelog = <ChangelogEntry>[
   ChangelogEntry(
+    version: 'v1.4.175 beta',
+    date: '2026-12-06',
+    noteTr:
+        'iPhone native (MediaAtlas modeli): Codemagic ile TestFlight IPA; '
+        'Apple imza ekibi ayarlandı. Kayıt için arka plan konum modu ve '
+        '“Her zaman” izni açıldı — ekran kilitliyken de iz devam eder '
+        '(mavi konum göstergesi).',
+    noteEn:
+        'Native iPhone (MediaAtlas model): Codemagic TestFlight IPA; Apple '
+        'signing team set. Background location mode and Always permission '
+        'enabled so the track continues with the screen locked (blue '
+        'location indicator).',
+  ),
+  ChangelogEntry(
     version: 'v1.4.174 beta',
     date: '2026-12-04',
     noteTr:

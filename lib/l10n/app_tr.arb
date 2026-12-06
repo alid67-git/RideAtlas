@@ -269,6 +269,7 @@
   "photoAddFailedGeneric": "Fotoğraf eklenemedi: {error}",
   "@photoAddFailedGeneric": {"placeholders": {"error": {"type": "String"}}},
   "recordingBackgroundNoticeAndroid": "Kayıt, bildirim çubuğunda bir bildirimle birlikte uygulama küçültülse de arka planda devam eder.",
+  "recordingBackgroundNoticeIos": "Konum izni \"Her zaman\" olduğunda kayıt ekran kilitliyken de devam eder (üstte mavi konum göstergesi).",
   "updateAvailableMessage": "Yeni bir sürüm var ({version}).",
   "@updateAvailableMessage": {"placeholders": {"version": {"type": "String"}}},
   "updateAvailableTitle": "Güncelleme var",

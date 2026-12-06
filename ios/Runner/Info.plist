@@ -30,8 +30,20 @@
 	<string>Rotanıza fotoğraf eklemek için kameraya erişim gerekiyor.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Rotanıza fotoğraf eklemek için fotoğraflarınıza erişim gerekiyor.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Seçtiğiniz medyayı bu cihazda saklamak için galeri erişimi gerekiyor.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Rota kaydı ve haritada konumunuzu göstermek için konumunuza erişim gerekiyor.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Ekran kilitliyken de rota kaydının devam etmesi için konum izni gerekir.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>UIFileSharingEnabled</key>
+	<true/>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>

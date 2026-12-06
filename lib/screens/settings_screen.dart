@@ -66,7 +66,9 @@ class SettingsScreen extends StatelessWidget {
             subtitle: Text(currentLanguageLabel),
             onTap: () => showLanguagePicker(context),
           ),
-          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+          if (!kIsWeb &&
+              (defaultTargetPlatform == TargetPlatform.android ||
+                  defaultTargetPlatform == TargetPlatform.iOS)) ...[
             const Divider(height: 1),
             ListTile(
               leading: const Icon(Icons.location_on_outlined),
@@ -74,6 +76,8 @@ class SettingsScreen extends StatelessWidget {
               subtitle: Text(l10n.locationAlwaysAllowSubtitle),
               onTap: Geolocator.openAppSettings,
             ),
+          ],
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
             const Divider(height: 1),
             ListTile(
               leading: const Icon(Icons.battery_saver_outlined),

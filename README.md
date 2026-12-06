@@ -8,6 +8,23 @@ GPX/KML rotalarını haritada gösteren ve detaylı analiz eden bir Flutter uygu
 
 Tarayıcıdan açılır; kurulum gerekmez. İçe aktardığın GPX/KML dosyaları **o cihazın tarayıcısında** saklanır (GitHub’da değil). Telefon ve bilgisayar birbirini otomatik senkron etmez.
 
+## iPhone (native / TestFlight)
+
+MediaAtlas ile aynı yol: **Codemagic** Mac builder → App Store imzası → **TestFlight**.
+
+- Bundle ID: `com.rideatlas.rideatlas`
+- Workflow: kökteki [`codemagic.yaml`](codemagic.yaml) (`ios-testflight`)
+- Sürüm: `lib/build_info.dart` içindeki `kAppBuildLabel` → IPA `CFBundleShortVersionString` / build number
+
+### Bir kerelik kurulum (Apple + Codemagic)
+
+1. [App Store Connect](https://appstoreconnect.apple.com) → Apps → **RideAtlas** oluştur; Bundle ID `com.rideatlas.rideatlas` (Identifiers’da yoksa önce orada tanımla).
+2. Codemagic’te bu repo’yu ekle; MediaAtlas’taki gibi **App Store Connect** entegrasyonu adı `Codemagic` ve env group `code-signing` (`CERTIFICATE_PRIVATE_KEY`) aynı kalsın.
+3. `ios-testflight` workflow’unu çalıştır → IPA TestFlight’a gider.
+4. Telefonda TestFlight → RideAtlas → kur. Kayıt için **Ayarlar → RideAtlas → Konum → Her zaman**.
+
+Mac / Xcode şart değil; imza Codemagic + ASC API ile otomatik.
+
 ## Özellikler
 
 - `.gpx`, `.kml` ve `.kmz` dosyası içe aktarma ve cihazda saklama
