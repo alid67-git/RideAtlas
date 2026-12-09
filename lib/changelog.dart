@@ -26,6 +26,16 @@ class ChangelogEntry {
 
 const kChangelog = <ChangelogEntry>[
   ChangelogEntry(
+    version: 'v1.4.176 beta',
+    date: '2026-12-10',
+    noteTr:
+        'iOS TestFlight: her Codemagic koşusunda benzersiz build numarası '
+        '(aynı sürüm tekrar yüklenince App Store Connect reddediyordu).',
+    noteEn:
+        'iOS TestFlight: unique build number on every Codemagic run (App Store '
+        'Connect was rejecting re-uploads of the same version).',
+  ),
+  ChangelogEntry(
     version: 'v1.4.175 beta',
     date: '2026-12-06',
     noteTr:
