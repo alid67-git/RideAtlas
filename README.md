@@ -8,22 +8,33 @@ GPX/KML rotalarını haritada gösteren ve detaylı analiz eden bir Flutter uygu
 
 Tarayıcıdan açılır; kurulum gerekmez. İçe aktardığın GPX/KML dosyaları **o cihazın tarayıcısında** saklanır (GitHub’da değil). Telefon ve bilgisayar birbirini otomatik senkron etmez.
 
-## iPhone (native / TestFlight)
+## iPhone (native)
 
-MediaAtlas ile aynı yol: **Codemagic** Mac builder → App Store imzası → **TestFlight**.
+İki Codemagic yolu (DayAtlas / MediaAtlas deseni), kök [`codemagic.yaml`](codemagic.yaml):
+
+| Workflow | Ne yapar | Ne zaman |
+| --- | --- | --- |
+| `ios-testflight` | App Store imzası → TestFlight | Davet maili / TestFlight çalışıyorsa |
+| `ios-adhoc` | Ad Hoc IPA → GitHub Release + Safari OTA | TestFlight daveti gelmiyorsa (DayAtlas’ta kullandığımız yol) |
 
 - Bundle ID: `com.rideatlas.rideatlas`
-- Workflow: kökteki [`codemagic.yaml`](codemagic.yaml) (`ios-testflight`)
-- Sürüm: `lib/build_info.dart` içindeki `kAppBuildLabel` → IPA `CFBundleShortVersionString` / build number
+- İmza: ASC entegrasyonu adı `Codemagic` + env group `code-signing` (`CERTIFICATE_PRIVATE_KEY`, Ad Hoc için ayrıca `GH_PAT`)
 
-### Bir kerelik kurulum (Apple + Codemagic)
+### Ad Hoc kurulum (önerilen, DayAtlas gibi)
 
-1. [App Store Connect](https://appstoreconnect.apple.com) → Apps → **RideAtlas** oluştur; Bundle ID `com.rideatlas.rideatlas` (Identifiers’da yoksa önce orada tanımla).
-2. Codemagic’te bu repo’yu ekle; MediaAtlas’taki gibi **App Store Connect** entegrasyonu adı `Codemagic` ve env group `code-signing` (`CERTIFICATE_PRIVATE_KEY`) aynı kalsın.
-3. `ios-testflight` workflow’unu çalıştır → IPA TestFlight’a gider.
-4. Telefonda TestFlight → RideAtlas → kur. Kayıt için **Ayarlar → RideAtlas → Konum → Her zaman**.
+1. Codemagic → RideAtlas → **Start new build** → workflow **`ios-adhoc`** → branch `main`
+2. Bitince iPhone **Safari**: https://alid67-git.github.io/RideAtlas/install-adhoc.html → **RideAtlas’ı Yükle**
+3. Gerekirse: Ayarlar → Genel → VPN ve Cihaz Yönetimi → profiline güven
+4. Kayıt için: Ayarlar → RideAtlas → Konum → **Her zaman**
 
-Mac / Xcode şart değil; imza Codemagic + ASC API ile otomatik.
+Telefon UDID’i DayAtlas’takiyle aynı varsayılan (`REGISTER_DEVICE_UDID`); başka cihaz için Codemagic env ile değiştir.
+
+### TestFlight
+
+1. App Store Connect’te RideAtlas app kaydı + Codemagic `ios-testflight`
+2. Telefonda TestFlight → daveti **Accepted** → kur
+
+Mac / Xcode şart değil.
 
 ## Özellikler
 
