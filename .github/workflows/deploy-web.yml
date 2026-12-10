@@ -53,6 +53,11 @@ jobs:
       - name: Build web
         run: flutter build web --release --base-href /RideAtlas/ --pwa-strategy=none
 
+      # DayAtlas-style Ad Hoc OTA landing page (IPA itself lives on the
+      # ios-adhoc-latest GitHub Release; this is only the Safari install UI).
+      - name: Attach Ad Hoc install page
+        run: cp install-adhoc.html build/web/install-adhoc.html
+
       - name: Deploy to gh-pages
         uses: peaceiris/actions-gh-pages@v4
         with:

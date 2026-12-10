@@ -26,6 +26,19 @@ class ChangelogEntry {
 
 const kChangelog = <ChangelogEntry>[
   ChangelogEntry(
+    version: 'v1.4.177 beta',
+    date: '2026-12-10',
+    noteTr:
+        'iPhone: DayAtlas’taki gibi Ad Hoc + Safari OTA (Codemagic '
+        '`ios-adhoc`). TestFlight daveti gelmezse '
+        'https://alid67-git.github.io/RideAtlas/install-adhoc.html '
+        'ile kurulum.',
+    noteEn:
+        'iPhone: DayAtlas-style Ad Hoc + Safari OTA (Codemagic `ios-adhoc`). '
+        'If TestFlight invites stall, install via '
+        'https://alid67-git.github.io/RideAtlas/install-adhoc.html',
+  ),
+  ChangelogEntry(
     version: 'v1.4.176 beta',
     date: '2026-12-10',
     noteTr:
