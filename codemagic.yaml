@@ -50,7 +50,8 @@ workflows:
       - name: Build App Store IPA
         script: |
           set -euo pipefail
-          LABEL=$(grep -oP "(?<=kAppBuildLabel = ')[^']+" lib/build_info.dart)
+          # macOS grep has no -P; use sed (BSD-compatible).
+          LABEL=$(sed -n "s/.*kAppBuildLabel = '\\([^']*\\)'.*/\\1/p" lib/build_info.dart | head -1)
           VERSION=$(echo "$LABEL" | sed -E 's/^v//; s/[[:space:]].*$//')
           # DayAtlas deseni: ASC'teki son build + 1 (aynı numara reddedilir).
           LATEST=$(app-store-connect get-latest-build-number "$BUNDLE_ID" || echo 0)
@@ -180,7 +181,8 @@ workflows:
       - name: Build Ad Hoc IPA
         script: |
           set -euo pipefail
-          LABEL=$(grep -oP "(?<=kAppBuildLabel = ')[^']+" lib/build_info.dart)
+          # macOS grep has no -P; use sed (BSD-compatible).
+          LABEL=$(sed -n "s/.*kAppBuildLabel = '\\([^']*\\)'.*/\\1/p" lib/build_info.dart | head -1)
           VERSION=$(echo "$LABEL" | sed -E 's/^v//; s/[[:space:]].*$//')
           BUILD=$((1000 + ${BUILD_NUMBER:-0}))
           echo "Ad Hoc stamp $VERSION ($BUILD) from $LABEL"
