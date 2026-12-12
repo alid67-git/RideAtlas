@@ -62,14 +62,19 @@ class NativeRecordingSession {
   }
 }
 
-/// Android-only bridge to [RecordingLocationService]. No-op stubs are not
-/// provided - callers must gate on [isSupported].
+/// Bridge to the native GPS buffer: Android [RecordingLocationService] or
+/// iOS [RecordingLocationManager]. No-op stubs are not provided — callers
+/// must gate on [isSupported].
 class NativeRecording {
   static const _methods = MethodChannel('com.rideatlas.app/recording');
   static const _events = EventChannel('com.rideatlas.app/recording_events');
 
+  /// Android foreground service + iOS CLLocation background buffer. Elsewhere
+  /// (web / desktop) recording stays on the Dart Geolocator stream.
   static bool get isSupported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   static Future<void> start({
     required String title,
