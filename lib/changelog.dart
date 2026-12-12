@@ -26,6 +26,16 @@ class ChangelogEntry {
 
 const kChangelog = <ChangelogEntry>[
   ChangelogEntry(
+    version: 'v1.4.179 beta',
+    date: '2026-12-12',
+    noteTr:
+        'Atlas Hub iPhone yönlendirme: rideatlas:// URL scheme. Hub’dan '
+        'tıklayınca kurulu native uygulama açılır (yoksa Ad Hoc kurulum).',
+    noteEn:
+        'Atlas Hub iPhone handoff: rideatlas:// URL scheme. Tapping in Hub '
+        'opens the installed native app (or Ad Hoc install if missing).',
+  ),
+  ChangelogEntry(
     version: 'v1.4.178 beta',
     date: '2026-12-12',
     noteTr:

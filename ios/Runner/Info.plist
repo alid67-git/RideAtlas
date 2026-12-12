@@ -26,6 +26,18 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- Atlas Hub (Safari) → native app deep link -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.rideatlas.rideatlas</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>rideatlas</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Rotanıza fotoğraf eklemek için kameraya erişim gerekiyor.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
