@@ -26,6 +26,21 @@ class ChangelogEntry {
 
 const kChangelog = <ChangelogEntry>[
   ChangelogEntry(
+    version: 'v1.4.178 beta',
+    date: '2026-12-12',
+    noteTr:
+        'iPhone kayıt kök düzeltmesi: ekran kilitlenince Flutter '
+        'Geolocator akışı donuyordu (~70 km’lik sürüşte yalnızca ~1.5 km '
+        'kalıyordu). Artık Android’deki gibi native CLLocation tamponu '
+        'noktaları dosyaya yazar; uygulama öne gelince iz birleşir. Konum '
+        '→ Her zaman şart.',
+    noteEn:
+        'iPhone recording root fix: with the screen locked the Dart '
+        'Geolocator stream froze (~70 km rides kept only ~1.5 km). A native '
+        'CLLocation buffer now writes points to disk like Android; the track '
+        'merges when the app returns. Location → Always is required.',
+  ),
+  ChangelogEntry(
     version: 'v1.4.177 beta',
     date: '2026-12-10',
     noteTr:

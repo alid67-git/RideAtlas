@@ -47,15 +47,12 @@ double recordingHudSpeedKmh({
   );
 }
 
-/// Location settings for the Dart-side recording stream (iOS / web /
-/// desktop). Android uses [NativeRecording] instead.
+/// Location settings for the Dart-side recording stream on platforms that
+/// do **not** use [NativeRecording] (web / desktop). Android and iOS own
+/// GPS natively so the screen-off / engine-freeze path cannot drop points.
 ///
-/// iPhone: plain [LocationSettings] + `distanceFilter: 5` plus Core
-/// Location's automatic pause made fixes very sparse; every accepted point
-/// briefly showed speed then the next sub-gate hop zeroed it. Use
-/// [AppleSettings] with no distance filter and pause disabled so updates
-/// keep arriving. Background delivery is declared in Info.plist
-/// (`UIBackgroundModes: location`) and needs Location → Always.
+/// Kept for the idle map preview stream on iOS (before a ride starts) and
+/// for any non-native recording targets.
 LocationSettings recordingLocationSettings() {
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
     return AppleSettings(
@@ -63,8 +60,11 @@ LocationSettings recordingLocationSettings() {
       activityType: ActivityType.otherNavigation,
       distanceFilter: 0,
       pauseLocationUpdatesAutomatically: false,
-      allowBackgroundLocationUpdates: true,
-      showBackgroundLocationIndicator: true,
+      // Ride recording itself uses [RecordingLocationManager]; this stream
+      // is only the pre-start map seed. Background flags stay off here so
+      // we do not run two background location clients at once.
+      allowBackgroundLocationUpdates: false,
+      showBackgroundLocationIndicator: false,
     );
   }
   return const LocationSettings(
@@ -88,11 +88,11 @@ enum RecordingStartError {
 
 /// Records the device's live position into a growing list of [TrackPoint]s.
 ///
-/// On Android, GPS is collected by a native foreground service
-/// ([NativeRecording]) so points keep arriving while the screen is off -
-/// Dart-side geolocator streams freeze with the Flutter engine under Doze.
-/// Elsewhere (web / desktop) this uses [Geolocator.getPositionStream] and
-/// only works while the tab/window is active.
+/// On Android and iOS, GPS is collected natively ([NativeRecording]) so
+/// points keep arriving while the screen is off — Dart Geolocator streams
+/// freeze with the Flutter engine. Elsewhere (web / desktop) this uses
+/// [Geolocator.getPositionStream] and only works while the tab/window is
+/// active.
 class GpsRecorder extends ChangeNotifier {
   // Stationary / traffic-light floor. Kept low so a slow walk (~3–5 km/h)
   // stays in the recording state instead of flipping into auto-pause.

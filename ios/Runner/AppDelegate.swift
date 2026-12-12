@@ -12,5 +12,8 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // Native GPS buffer for screen-off recording — Android's
+    // RecordingLocationService equivalent. Register once the messenger exists.
+    RecordingNativeBridge.attach(messenger: engineBridge.applicationRegistrar.messenger())
   }
 }
