@@ -14,13 +14,13 @@ Tarayıcıdan açılır; kurulum gerekmez. İçe aktardığın GPX/KML dosyalar�
 
 | Workflow | Ne yapar | Ne zaman |
 | --- | --- | --- |
-| `ios-testflight` | App Store imzası → TestFlight | Davet maili / TestFlight çalışıyorsa |
+| `ios-testflight` | App Store imzası → TestFlight iç test | Kendi iPhone’una TestFlight ile kurmak |
 | `ios-adhoc` | Ad Hoc IPA → GitHub Release + Safari OTA | TestFlight daveti gelmiyorsa (DayAtlas’ta kullandığımız yol) |
 
 - Bundle ID: `com.rideatlas.rideatlas`
 - İmza: ASC entegrasyonu adı `Codemagic` + env group `code-signing` (`CERTIFICATE_PRIVATE_KEY`, Ad Hoc için ayrıca `GH_PAT`)
 
-### Ad Hoc kurulum (önerilen, DayAtlas gibi)
+### Ad Hoc kurulum (TestFlight’ta uygulama görünmezse)
 
 1. Codemagic → RideAtlas → **Start new build** → workflow **`ios-adhoc`** → branch `main`
 2. Bitince iPhone **Safari**: https://alid67-git.github.io/RideAtlas/install-adhoc.html → **RideAtlas’ı Yükle**
@@ -29,10 +29,13 @@ Tarayıcıdan açılır; kurulum gerekmez. İçe aktardığın GPX/KML dosyalar�
 
 Telefon UDID’i DayAtlas’takiyle aynı varsayılan (`REGISTER_DEVICE_UDID`); başka cihaz için Codemagic env ile değiştir.
 
-### TestFlight
+### TestFlight (iç test, davet maili yok)
 
-1. App Store Connect’te RideAtlas app kaydı + Codemagic `ios-testflight`
-2. Telefonda TestFlight → daveti **Accepted** → kur
+1. Codemagic → RideAtlas → **Start new build** → workflow **`ios-testflight`** → branch `main`
+2. iPhone’da **TestFlight**, geliştirici hesabındaki Apple kimliğiyle aç
+3. RideAtlas listede görünür → **Yükle**. Harici beta incelemesi ve davet maili yok.
+
+İşlenmiş bir derleme TestFlight’ta yoksa: App Store Connect → TestFlight → Dahili test → kendinizi ekleyin ve “yeni derlemeleri otomatik dağıt” açık olsun.
 
 Mac / Xcode şart değil.
 
