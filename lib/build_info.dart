@@ -1,13 +1,13 @@
 /// Bumped by hand on every push so the running build can be eyeballed on
 /// screen (Chrome tabs / dev servers can otherwise silently serve stale JS).
-const String kAppBuildLabel = 'v1.4.179 beta';
+const String kAppBuildLabel = 'v1.4.180 beta';
 
 /// Shown once, in a dialog, the first time this build label is seen.
 const String kAppBuildNoteTr =
-    'Atlas Hub iPhone: RideAtlas artık rideatlas:// ile native uygulamayı açar.';
+    'iPhone TestFlight yeniden açık: şifreleme beyanı eklendi, yeni derleme TestFlight’a gidebilir.';
 
 const String kAppBuildNoteEn =
-    'Atlas Hub on iPhone: RideAtlas now opens via the rideatlas:// URL scheme.';
+    'iPhone TestFlight is on again: encryption is declared so a new build can go to TestFlight.';
 
 /// Turkish when [languageCode] is `tr`, otherwise English (including `de`).
 String localizedBuildNote(String languageCode) =>

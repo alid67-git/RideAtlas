@@ -26,6 +26,17 @@ class ChangelogEntry {
 
 const kChangelog = <ChangelogEntry>[
   ChangelogEntry(
+    version: 'v1.4.180 beta',
+    date: '2026-12-16',
+    noteTr:
+        'TestFlight yeniden: Info.plist’te muaf şifreleme beyanı. Yeni '
+        'iOS derlemesi “Missing Compliance”de takılmadan TestFlight’a '
+        'düşer. Ad Hoc kurulum duruyor.',
+    noteEn:
+        'TestFlight again: Info.plist declares exempt encryption so a new '
+        'iOS build is not stuck on Missing Compliance. Ad Hoc install stays.',
+  ),
+  ChangelogEntry(
     version: 'v1.4.179 beta',
     date: '2026-12-12',
     noteTr:
