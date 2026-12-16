@@ -62,14 +62,19 @@ class NativeRecordingSession {
   }
 }
 
-/// Android-only bridge to [RecordingLocationService]. No-op stubs are not
-/// provided - callers must gate on [isSupported].
+/// Bridge to the native GPS buffer: Android [RecordingLocationService] or
+/// iOS [RecordingLocationManager]. No-op stubs are not provided — callers
+/// must gate on [isSupported].
 class NativeRecording {
   static const _methods = MethodChannel('com.rideatlas.app/recording');
   static const _events = EventChannel('com.rideatlas.app/recording_events');
 
+  /// Android foreground service + iOS CLLocation background buffer. Elsewhere
+  /// (web / desktop) recording stays on the Dart Geolocator stream.
   static bool get isSupported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   static Future<void> start({
     required String title,
@@ -186,6 +191,18 @@ class NativeRecording {
   /// user chose not to keep them).
   static Future<void> clearOrphanedPoints() async {
     await _methods.invokeMethod<void>('clearOrphanedPoints');
+  }
+
+  /// Rewrites the live Android JSONL buffer (and in-memory list) to match
+  /// Dart after importing missing days into an unfinished recording.
+  /// Prefer pausing first so the location callback cannot append mid-write.
+  static Future<int> replaceAllPoints(
+    List<Map<String, Object?>> points,
+  ) async {
+    final count = await _methods.invokeMethod<int>('replaceAllPoints', {
+      'points': points,
+    });
+    return count ?? points.length;
   }
 
   static List<Map<Object?, Object?>> _castPointList(List<dynamic>? raw) {

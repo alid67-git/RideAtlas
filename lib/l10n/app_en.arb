@@ -45,7 +45,8 @@
   "@anomalyEditorPointSpeed": {"placeholders": {"kmh": {"type": "int"}}},
   "anomalyEditorSaved": "Changes saved.",
   "mapStyleTitle": "Map type",
-  "mapStyleVoyager": "Street",
+  "mapStyleVoyager": "Street (English)",
+  "mapStyleOsmLocal": "Street (local names)",
   "mapStylePositron": "Clean / Political",
   "mapStyleDark": "Dark",
   "mapStyleSatellite": "Satellite",
@@ -120,6 +121,71 @@
   "dayFilterTooltip": "Filter days",
   "dayFilterTitle": "Which days to show?",
   "dayFilterShowAll": "All days",
+  "dayBreakdownShowTooltip": "Show day by day",
+  "dayBreakdownHideTooltip": "Back to one red line",
+  "dayDetailSubtitle": "Distance and details for this day",
+  "dayDetailShowOnlyThisDay": "Show only this day on the map",
+  "dayDetailAddNote": "Add note / photo at this point",
+  "dayDetailReviseTooltip": "Replace this day with GPX/KML",
+  "dayDetailReviseButton": "Revise this day from GPX",
+  "dayDetailReviseTitle": "Revise this day?",
+  "dayDetailReviseOverwriteDayLabel": "Day to overwrite",
+  "dayDetailReviseFromFileLabel": "File to load",
+  "dayDetailReviseMessage": "Existing track for {dayLabel} will be deleted and replaced by {fileName}.",
+  "@dayDetailReviseMessage": {
+    "placeholders": {
+      "dayLabel": {"type": "String"},
+      "fileName": {"type": "String"}
+    }
+  },
+  "dayDetailReviseWarning": "This day’s current track is deleted; the file’s track is written instead. Other days are unchanged.",
+  "dayDetailReviseConfirm": "Revise",
+  "dayDetailReviseNoPoints": "That file has no timed points that can replace this day.",
+  "dayDetailReviseSuccess": "Day revised.",
+  "dayDetailStatsLayoutTitle": "Day detail cards",
+  "dayDetailStatsLayoutHint": "Long-press and drag to reorder. Use the switch to show/hide.",
+  "dayDetailStatsReorderHint": "Long-press a card and drop it on another to swap.",
+  "dayDetailReviseSuccessDetailed": "{dayLabel} updated ({points} points).",
+  "@dayDetailReviseSuccessDetailed": {
+    "placeholders": {
+      "dayLabel": {"type": "String"},
+      "points": {"type": "int"}
+    }
+  },
+  "busyReadingFile": "Reading file…",
+  "busyReadingFileNamed": "Reading: {fileName}",
+  "@busyReadingFileNamed": {"placeholders": {"fileName": {"type": "String"}}},
+  "busyReadingFilesProgress": "Reading file ({current}/{total})…",
+  "@busyReadingFilesProgress": {
+    "placeholders": {
+      "current": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "busyWritingDay": "Writing day into the recording…",
+  "busySavingRoute": "Saving route…",
+  "busyMergingRecording": "Merging into the recording…",
+  "busyPreparingExport": "Preparing export…",
+  "busyWritingExport": "Writing files…",
+  "busyWritingExportProgress": "Writing file ({current}/{total})…",
+  "@busyWritingExportProgress": {
+    "placeholders": {
+      "current": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "busyBackupDaysProgress": "Backing up ({current}/{total})…",
+  "@busyBackupDaysProgress": {
+    "placeholders": {
+      "current": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "dayDetailPreviousDay": "Previous day",
+  "dayDetailNextDay": "Next day",
+  "dayDetailTapMapFullscreen": "Full map",
+  "recordingLiveDaysCount": "Recording · {count} days",
+  "@recordingLiveDaysCount": {"placeholders": {"count": {"type": "int"}}},
   "northUpTooltip": "Reset to north",
   "fitRouteTooltip": "Fit whole route",
   "showStopsTooltip": "Show stops and overnight stays",
@@ -137,6 +203,15 @@
   "showAllRoutesLabel": "All",
   "mergeRouteDialogTitle": "Merged route name",
   "mergedRouteSuffix": "(merged)",
+  "mergeSavedTitle": "Merged route saved",
+  "mergeSavedExportPrompt": "\"{name}\" was added to your current routes. Export a file as well?",
+  "@mergeSavedExportPrompt": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "mergeExportNow": "Export",
+  "mergeExportLater": "Not now",
   "routesCountLabel": "{count} routes",
   "recordRideTooltip": "Start GPS recording",
   "startRecordingButton": "Start recording",
@@ -172,6 +247,7 @@
   "deletePhotoConfirm": "Are you sure you want to delete this photo?",
   "photoAddFailedGeneric": "Could not add photo: {error}",
   "recordingBackgroundNoticeAndroid": "Recording continues in the background, with a notification, even if you minimize the app.",
+  "recordingBackgroundNoticeIos": "With Location set to Always, recording continues while the screen is locked (blue location indicator at the top).",
   "updateAvailableMessage": "A new version is available ({version}).",
   "@updateAvailableMessage": {"placeholders": {"version": {"type": "String"}}},
   "updateAvailableTitle": "Update available",
@@ -180,6 +256,10 @@
   "updateDownloadProgress": "{percent} — RideAtlas.apk",
   "@updateDownloadProgress": {"placeholders": {"percent": {"type": "String"}}},
   "recordOverlayTooltip": "Show saved routes",
+  "recordingRouteMenuTooltip": "Route menu (day chips, add into recording…)",
+  "recordingShowDayChipsMenuItem": "Show day chips",
+  "recordingHideDayChipsMenuItem": "Hide day chips",
+  "recordingToggleDayChipsTooltip": "Show / hide day chips (long-press: saved route)",
   "recordOverlayTitle": "Routes to show on the map",
   "recordOverlayShow": "Show",
   "recordOverlayShowCount": "Show ({count})",
@@ -198,6 +278,24 @@
   "recordOverlayHideAllMenuItem": "Hide all",
   "recordOverlaySelectMenuItem": "Select route...",
   "recordOverlayImportMenuItem": "Import...",
+  "recordImportIntoRecordingMenuItem": "Add into this recording...",
+  "recordImportIntoRecordingNeedActive": "Start or resume a recording first, then import the missing days.",
+  "recordImportIntoRecordingNoTimedPoints": "That file has no timed track points — cannot place them on calendar days.",
+  "recordImportIntoRecordingTitle": "Add into this recording?",
+  "recordImportIntoRecordingMessage": "For {dayCount} day(s) ({days}): any existing points on those days are deleted and replaced by your file. Then you can resume recording.\n\nOther days in this session stay as they are.",
+  "@recordImportIntoRecordingMessage": {
+    "placeholders": {
+      "dayCount": {"type": "int"},
+      "days": {"type": "String"}
+    }
+  },
+  "recordImportIntoRecordingConfirm": "Add",
+  "recordImportIntoRecordingSuccess": "Added {dayCount} day(s) into this recording. Resume when ready.",
+  "@recordImportIntoRecordingSuccess": {
+    "placeholders": {
+      "dayCount": {"type": "int"}
+    }
+  },
   "recenterTooltip": "Back to my location",
   "photoMediaTypeLabel": "Photo",
   "videoMediaTypeLabel": "Video",
@@ -225,6 +323,10 @@
   "openSettings": "Open Settings",
   "satelliteCountTitle": "Show satellite count",
   "satelliteCountSubtitle": "Show the number of connected satellites near the record button and on the record screen",
+  "settingsInterfaceSection": "Interface",
+  "settingsInterfaceSubtitle": "Vehicle icon, stat icons, recording cards",
+  "advancedModeTitle": "Advanced",
+  "advancedModeSubtitle": "Day import/export/revise, and tap-track day badge",
   "vehicleIconTitle": "Vehicle icon",
   "vehicleIconClassic": "Classic dot",
   "vehicleIconMotorcycleCategory": "Motorcycle",
@@ -275,5 +377,43 @@
   "dailyDriveBackupPickFolderTitle": "Backup folder",
   "dailyDriveBackupPickFolderSubtitle": "Choose a Google Drive (or other) folder for daily GPX files.",
   "dailyDriveBackupFolderSubtitle": "Saving each completed day to: {folder}",
-  "@dailyDriveBackupFolderSubtitle": {"placeholders": {"folder": {"type": "String"}}}
+  "@dailyDriveBackupFolderSubtitle": {"placeholders": {"folder": {"type": "String"}}},
+  "dailyDriveBackupErrorSubtitle": "Last write failed ({day}). Re-pick the folder or write missing days now.",
+  "@dailyDriveBackupErrorSubtitle": {"placeholders": {"day": {"type": "String"}}},
+  "dailyDriveBackupCatchUpTitle": "Write missing days now",
+  "dailyDriveBackupCatchUpSubtitle": "Writes every not-yet-backed-up day from the open recording to the folder in one pass (today included).",
+  "dailyDriveBackupCatchUpDone": "Wrote {count} day(s).",
+  "@dailyDriveBackupCatchUpDone": {"placeholders": {"count": {"type": "int"}}},
+  "dailyDriveBackupCatchUpNone": "No missing days to write — already in the folder.",
+  "dailyDriveBackupCatchUpIdle": "No open recording. From a saved multi-day route you can also Share → pick days to export them all at once.",
+  "dailyDriveBackupCatchUpFailed": "Wrote {written} day(s), {failed} failed. Check folder permission.",
+  "@dailyDriveBackupCatchUpFailed": {"placeholders": {"written": {"type": "int"}, "failed": {"type": "int"}}},
+  "dayExportFromDailyHint": "To export a specific day, tap the share icon on that day’s row.",
+  "dayExportThisDayTooltip": "Export this day",
+  "dayExportMenuItem": "Export days",
+  "dayExportTitle": "This route spans {count} days",
+  "@dayExportTitle": {"placeholders": {"count": {"type": "int"}}},
+  "dayExportSubtitle": "Export the whole trip as one file, or only the calendar days you pick (each day its own file).",
+  "dayExportFullRoute": "Whole route (one file)",
+  "dayExportFullRouteHint": "All days combined in a single file.",
+  "dayExportSelectedDays": "Selected days (one file each)",
+  "dayExportSelectedDaysHint": "Check the days you want — e.g. only day 1.",
+  "dayExportDestinationTitle": "Where should it be saved?",
+  "dayExportDestinationFolder": "Save to folder",
+  "dayExportDestinationFolderHint": "You pick Google Drive or a phone folder; files are written there.",
+  "dayExportDestinationShare": "Share sheet",
+  "dayExportDestinationShareHint": "Send to Drive, Files, email, or another app.",
+  "dayExportContinue": "Continue",
+  "dayExportFailed": "Export was cancelled or could not finish.",
+  "dayExportSavedToFolder": "Files saved to: {folder}",
+  "@dayExportSavedToFolder": {"placeholders": {"folder": {"type": "String"}}},
+  "recordingExternalSaveTitle": "Where should it be saved?",
+  "recordingExternalSaveMessage": "The route is saved in the app. Also write it to a folder, or send it via the share sheet?",
+  "recordingExternalSaveMultiDayMessage": "The route is saved in the app ({count} days). Also write to a folder or share? Choosing a folder also lets you pick which days become files.",
+  "@recordingExternalSaveMultiDayMessage": {"placeholders": {"count": {"type": "int"}}},
+  "recordingExternalSaveAppOnly": "Keep in the app only",
+  "recordingExportDaysTooltip": "Export days",
+  "recordingExportDaysButton": "Export days",
+  "recordingExportDaysNeedMulti": "Not multi-day yet — after midnight, days show up here.",
+  "kmzMissingKml": "No KML file found in this KMZ archive."
 }

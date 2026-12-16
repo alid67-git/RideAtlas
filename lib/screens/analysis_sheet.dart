@@ -6,15 +6,22 @@ import 'package:provider/provider.dart';
 import '../l10n/gen/app_localizations.dart';
 import '../models/gpx_route.dart';
 import '../models/track_point.dart';
+import '../repositories/advanced_mode_controller.dart';
 import '../repositories/stat_icon_settings_controller.dart';
 import '../services/daily_analysis.dart';
 import '../services/gpx_parser.dart';
 import '../services/route_geography.dart';
+import '../services/run_day_export.dart' show exportSingleCalendarDay;
 import '../services/weather_service.dart';
+import '../widgets/day_detail_sheet.dart';
 
 /// Tabbed route analysis: overview, elevation, countries, stops, weather.
 class AnalysisSheet extends StatefulWidget {
-  const AnalysisSheet({super.key, required this.route, required this.points});
+  const AnalysisSheet({
+    super.key,
+    required this.route,
+    required this.points,
+  });
 
   final GpxRoute route;
   final List<TrackPoint> points;
@@ -73,10 +80,11 @@ class _AnalysisSheetState extends State<AnalysisSheet>
     try {
       final result = await RouteGeographyAnalyzer().analyze(
         widget.points,
-        onProgress: (msg, p) {
+        onProgress: (_, p) {
           if (!mounted) return;
           setState(() {
-            _status = msg;
+            // Keep the localized status; service progress strings are
+            // implementation details and must not leak Turkish into EN/DE.
             _progress = p;
           });
         },
@@ -112,10 +120,9 @@ class _AnalysisSheetState extends State<AnalysisSheet>
     try {
       final result = await WeatherService.instance.forTrack(
         widget.points,
-        onProgress: (msg, p) {
+        onProgress: (_, p) {
           if (!mounted) return;
           setState(() {
-            _status = msg;
             _progress = p;
           });
         },
@@ -240,6 +247,7 @@ class _AnalysisSheetState extends State<AnalysisSheet>
                       },
                     ),
                     _DailyTab(
+                      routeName: widget.route.name,
                       points: widget.points,
                       geography: _geography,
                       geoLoading: _geoLoading,
@@ -883,11 +891,13 @@ String weatherLabelFor(AppLocalizations l10n, int code) {
 
 class _DailyTab extends StatelessWidget {
   const _DailyTab({
+    required this.routeName,
     required this.points,
     required this.geography,
     required this.geoLoading,
   });
 
+  final String routeName;
   final List<TrackPoint> points;
   final RouteGeography? geography;
   final bool geoLoading;
@@ -911,7 +921,10 @@ class _DailyTab extends StatelessWidget {
         const SizedBox(height: 12),
         for (final day in days) ...[
           _DayCard(
+            routeName: routeName,
+            points: points,
             day: day,
+            days: days,
             geoLoading: geoLoading,
             hasGeography: geography != null,
           ),
@@ -924,12 +937,18 @@ class _DailyTab extends StatelessWidget {
 
 class _DayCard extends StatelessWidget {
   const _DayCard({
+    required this.routeName,
+    required this.points,
     required this.day,
+    required this.days,
     required this.geoLoading,
     required this.hasGeography,
   });
 
+  final String routeName;
+  final List<TrackPoint> points;
   final DayStats day;
+  final List<DayStats> days;
   final bool geoLoading;
   final bool hasGeography;
 
@@ -942,12 +961,31 @@ class _DayCard extends StatelessWidget {
       Localizations.localeOf(context).languageCode,
     );
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
+    return Material(
+      color: theme.colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
         borderRadius: BorderRadius.circular(12),
-      ),
+        onTap: () {
+          final advanced = context.read<AdvancedModeController>().enabled;
+          showDayDetailSheet(
+            context: context,
+            day: day,
+            days: days,
+            startAtFirstDay: false,
+            onExportDay: advanced
+                ? (d) => exportSingleCalendarDay(
+                      context: context,
+                      routeName: routeName,
+                      points: points,
+                      waypoints: const [],
+                      day: d.date,
+                    )
+                : null,
+          );
+        },
+        child: Padding(
+      padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -971,6 +1009,10 @@ class _DayCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
+              ),
+              Icon(
+                Icons.chevron_right,
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ],
           ),
@@ -1036,6 +1078,8 @@ class _DayCard extends StatelessWidget {
             ),
           ],
         ],
+      ),
+        ),
       ),
     );
   }

@@ -55,7 +55,10 @@ const _helpSectionsTr = <HelpSection>[
         'seçilenler ilk GPS zamanına göre otomatik sıralanıp tek bir '
         'rotada birleştirilir; bir isim sorulur, orijinal rotalar '
         'silinmez, sadece isimlerine "(birleştirildi)" eklenir; üzerlerindeki '
-        'fotoğraf/videolar da yeni rotaya kopyalanır. Her satırın sağındaki '
+        'fotoğraf/videolar da yeni rotaya kopyalanır. Kayıt güncel '
+        'rotalara eklendikten sonra dosya olarak da dışa aktarmak isteyip '
+        'istemediğiniz sorulur; dışa aktarım verdiğiniz isimle yapılır. '
+        'Her satırın sağındaki '
         '⋮ menüsünden rotayı yeniden adlandırabilir, silebilir veya '
         '"Anormal noktaları düzenle" ile o rotadaki GPS sıçramalarını '
         'gözden geçirebilirsiniz (aşağıda ayrı başlık).',
@@ -69,9 +72,13 @@ const _helpSectionsTr = <HelpSection>[
         'istediğiniz an bu sığdırmaya geri dönebilirsiniz - harita '
         'döndürülmüş olsa bile önce kuzeye çevirip doğru şekilde sığdırır. '
         'Sağ alttaki başka bir ikonla harita türünü (sokak, uydu, topo, '
-        'koyu, sade) değiştirebilirsiniz. Birden çok günlük rotalarda gün '
-        'filtresiyle sadece belirli günleri gösterebilir, pusula ikonuyla '
-        'haritayı kuzeye çevirebilirsiniz. Mola ve geceleme noktaları '
+        'koyu, sade) değiştirebilirsiniz. Birden çok günlük rotalarda her '
+        'gün farklı renkte çizilir; haritada "Gün 1 · tarih" etiketleri '
+        'görünür (devam eden çok günlük canlı kayıtta da aynı). Etikete, '
+        'üstteki gün şeridine veya renkli ize dokununca o günün km ve '
+        'detay sayfası açılır. Gün filtresiyle sadece belirli günleri '
+        'gösterebilir, pusula ikonuyla haritayı kuzeye '
+        'çevirebilirsiniz. Mola ve geceleme noktaları '
         'başlangıçta gizlidir; üst çubuktaki düğmeyle istediğiniz zaman '
         'açıp kapatabilirsiniz. Fotoğraf/video konumlarını gösteren ayrı '
         'bir düğme de aynı çubukta yer alır.',
@@ -86,9 +93,10 @@ const _helpSectionsTr = <HelpSection>[
         'duraklamalar ve gecelemeler), Hava durumu (rota boyunca günlük '
         'hava koşulları, internet gerektirir) ve Günlük (rota birden fazla '
         'güne yayılıyorsa gün gün özet - her günün kendi mesafesi, süresi '
-        've sürüş/mola dağılımı). Güzergâh, Molalar, Hava durumu ve Günlük '
-        'sekmeleri ilk açıldıklarında hesaplanır; bir kez hesaplandıktan '
-        'sonra tekrar tekrar yeniden işlenmez.',
+        've sürüş/mola dağılımı; bir güne dokununca ayrı detay sayfası). '
+        'Güzergâh, Molalar, Hava durumu ve Günlük sekmeleri ilk '
+        'açıldıklarında hesaplanır; bir kez hesaplandıktan sonra tekrar '
+        'tekrar yeniden işlenmez.',
   ),
   HelpSection(
     title: 'Fotoğraf ve video ekleme',
@@ -140,10 +148,14 @@ const _helpSectionsTr = <HelpSection>[
         'ver" olması ve (istediğinizde) pil optimizasyonundan muaf '
         'tutulması gerekir; ikisi de Ayarlar\'dan tek dokunuşla '
         'açılabilir. Web tarayıcısında kayıt sadece sekme ön plandayken '
-        've ekran açıkken sürer. Kayıt haritasında canlı kırmızı ize '
-        'dokunarak o noktaya not bırakabilir veya fotoğraf ekleyebilirsiniz; '
-        'kaydettiğinizde bunlar GPX waypoint ve rota fotoğrafı olarak '
-        'saklanır. Ayrıca kayıt sırasında çekilen foto/videolar kaydetme '
+        've ekran açıkken sürer. Kayıt birden fazla güne yayılırsa haritada '
+        'her gün farklı renkte çizilir; "Gün · tarih" etiketleri ve üstte '
+        'gün şeridi görünür — etikete, şeride veya ize dokununca o günün '
+        'detayı açılır; detaydan aynı noktaya not / fotoğraf da '
+        'ekleyebilirsiniz. Tek günlük kayıtta canlı kırmızı ize dokunmak '
+        'doğrudan not / fotoğraf ekler. Kaydettiğinizde bunlar GPX '
+        'waypoint ve rota fotoğrafı olarak saklanır. Ayrıca kayıt sırasında '
+        'çekilen foto/videolar kaydetme '
         'sonrası da önerilir. Kaydettiğiniz rotanın Özet sekmesinde '
         'hem net sürüş süresi (bekleme hariç) hem toplam süre (tüm '
         'molalar dahil), hem de kayıt başlangıç/bitiş pil yüzdeleri '
@@ -243,12 +255,11 @@ const _helpSectionsTr = <HelpSection>[
   HelpSection(
     title: 'Dışa aktarma',
     body:
-        'Harita ekranındaki paylaş ikonuyla açık olan rotayı GPX, KML veya '
-        'KMZ formatında dışa aktarabilir, bir dosya adı seçip (varsayılan '
-        'olarak rotanın kendi ismi önerilir) başka bir uygulamayla veya '
-        'kişiyle paylaşabilirsiniz. Özellikle birleştirilmiş rotalarda '
-        '(otomatik "A + B" ismiyle gelenler) farklı bir isim vermek '
-        'isteyebilirsiniz.',
+        'Çok günlük canlı kayıtta günleri (tek tek veya hepsi) yalnızca '
+        'kayıt ekranındaki üst paylaş tuşuyla dışa aktarın. Kayıtlı rotada '
+        'haritadaki paylaş ikonu aynı gün seçimini sunar. Kaydetince '
+        '“Nereye kaydedilsin?” (klasör / paylaş / sadece uygulama) sorulur. '
+        'Android\'de klasör seçici (Drive vb.) veya paylaşım menüsü.',
   ),
   HelpSection(
     title: 'Günlük Drive yedeği',
@@ -258,8 +269,12 @@ const _helpSectionsTr = <HelpSection>[
         '- dosyada yalnızca o günün noktaları vardır, tüm sürüş birikmez. '
         'Ayarlar > Günlük Drive yedeği\'ni açıp Google Drive (veya başka '
         'bir depolama) klasörü seçin. Gece yarısı geçen gün otomatik '
-        'yazılır; kayıt sırasında kaydettiğinizde o ana kadarki günler '
-        'de klasöre düşer. Dosya adı RideAtlas_yyyy-MM-dd.gpx.',
+        'yazılır; uygulama öne gelince veya klasör yeniden seçilince '
+        'açık kayıttaki günler klasöre yeniden yazılır (Drive\'da eksik '
+        'kalan günler için ayrı menü yok). '
+        'Kayıt sırasında kaydettiğinizde o ana kadarki günler de düşer. '
+        'Dosya adı RideAtlas_yyyy-MM-dd.gpx. Kayıtlı çok günlük rotadan '
+        'Paylaş ile de günleri tek seferde klasöre yazabilirsiniz.'
   ),
   HelpSection(
     title: 'Uygulama güncellemeleri',
@@ -318,7 +333,9 @@ const _helpSectionsEn = <HelpSection>[
         'first GPS timestamp and combined into one new route (you\'re '
         'asked for a name); the originals aren\'t deleted, just renamed '
         'with a "(merged)" suffix, and any photos/videos on them are '
-        'copied onto the new route too. The ⋮ menu on each row lets you '
+        'copied onto the new route too. After it is added to your '
+        'current routes, you are asked whether to export a file as well '
+        '— under the name you gave. The ⋮ menu on each row lets you '
         'rename or delete a route, or open "Edit anomalous points" to '
         'review GPS jumps on that specific route (see below).',
   ),
@@ -331,8 +348,12 @@ const _helpSectionsEn = <HelpSection>[
         'the map has been rotated, it resets to north-up first so the '
         'fit is always correct. Another icon in the bottom right switches '
         'the map type (street, satellite, topo, dark, clean). For routes '
-        'spanning several days, a day filter lets you show only certain '
-        'days, and the compass icon resets the map to north-up. Stop and '
+        'spanning several days, each day is drawn in its own color with '
+        '"Day 1 · date" labels on the map (same while a multi-day live '
+        'recording is still running); tapping a label, the day chip '
+        'strip, or the colored track opens that day’s km and details. A '
+        'day filter still lets you show only certain days, and the '
+        'compass icon resets the map to north-up. Stop and '
         'overnight-stay markers are hidden by default - toggle them on or '
         'off any time with the button in the top bar, and a separate '
         'button in the same bar shows or hides photo/video locations.',
@@ -347,8 +368,9 @@ const _helpSectionsEn = <HelpSection>[
         'minutes and overnight stays), Weather (daily conditions along '
         'the route, needs internet) and Daily (a day-by-day breakdown for '
         'multi-day routes - each day\'s own distance, duration and riding/'
-        'rest split). Route, Stops, Weather and Daily are computed the '
-        'first time you open them, not recomputed on every rebuild.',
+        'rest split; tap a day for a dedicated detail sheet). Route, '
+        'Stops, Weather and Daily are computed '
+        'the first time you open them, not recomputed on every rebuild.',
   ),
   HelpSection(
     title: 'Adding photos and videos',
@@ -398,11 +420,14 @@ const _helpSectionsEn = <HelpSection>[
         'if you want, an exemption from battery optimization; both are '
         'one tap away in Settings. In a web browser, recording only '
         'continues while the tab is in the foreground and the screen is '
-        'on. On the recording map, tap the live red track to leave a note '
-        'and/or attach a photo at that point; they are saved with the ride '
-        'as GPX waypoints and route photos. Photos/videos taken during the '
-        'ride are also offered after saving. The saved ride\'s Overview '
-        'tab shows both a net riding '
+        'on. If the recording spans several days, the map draws each day '
+        'in its own color with Day · date labels and a chip strip — tap a '
+        'label, chip, or track for that day’s detail; from the sheet you '
+        'can still add a note / photo at the tapped point. On a single-day '
+        'recording, tap the live red track to add a note / photo directly. '
+        'They are saved with the ride as GPX waypoints and route photos. '
+        'Photos/videos taken during the ride are also offered after saving. '
+        'The saved ride\'s Overview tab shows both a net riding '
         'time (waits excluded) and a total time (every stop included), '
         'plus the battery percentage at the start and end of the '
         'recording.',
@@ -498,11 +523,12 @@ const _helpSectionsEn = <HelpSection>[
   HelpSection(
     title: 'Exporting',
     body:
-        'The share icon on the map screen exports the open route as GPX, '
-        'KML or KMZ - pick a file name (the route\'s own name is '
-        'suggested by default) and share it with another app or another '
-        'person. Merged routes (with an automatic "A + B" name) are a '
-        'common case where you\'ll want to type something different.',
+        'On a multi-day live recording, export days (one or all) only via '
+        'the top share button on the record screen. On a saved route the '
+        'map share icon offers the same day picker. Saving also asks '
+        '“Where should it be saved?” (folder / share / app only). '
+        'Destination is an Android folder picker (Drive etc.) or the '
+        'share sheet.',
   ),
   HelpSection(
     title: 'Daily Drive backup',
@@ -512,8 +538,12 @@ const _helpSectionsEn = <HelpSection>[
         'tab — containing only that day\'s points, not the whole ride. '
         'Turn on Settings > Daily Drive backup and pick a Google Drive '
         '(or other) folder. When midnight passes, yesterday is written '
-        'automatically; mid-ride save also flushes completed days. Files '
-        'are named RideAtlas_yyyy-MM-dd.gpx.',
+        'automatically; bringing the app to the foreground or re-picking '
+        'the folder rewrites every day from the open recording (no '
+        'separate catch-up menu). Mid-ride save also writes days present '
+        'so far. Files are named '
+        'RideAtlas_yyyy-MM-dd.gpx. From a saved multi-day route, Share '
+        'can write every selected day to the same folder at once.'
   ),
   HelpSection(
     title: 'App updates',
@@ -577,9 +607,12 @@ const _helpSectionsDe = <HelpSection>[
         'zusammengeführt (ein Name wird abgefragt); die Originale werden '
         'nicht gelöscht, nur mit dem Zusatz "(zusammengeführt)" '
         'umbenannt, und Fotos/Videos daran werden ebenfalls auf die neue '
-        'Route kopiert. Über das ⋮-Menü jeder Zeile können Sie eine Route '
-        'umbenennen, löschen oder mit "Anomale Punkte bearbeiten" '
-        'GPS-Ausreißer dieser Route überprüfen (siehe unten).',
+        'Route kopiert. Nachdem sie zu den aktuellen Routen hinzugefügt '
+        'wurde, wirst du gefragt, ob du auch eine Datei exportieren '
+        'möchtest — unter dem vergebenen Namen. Über das ⋮-Menü jeder '
+        'Zeile können Sie eine Route umbenennen, löschen oder mit '
+        '"Anomale Punkte bearbeiten" GPS-Ausreißer dieser Route '
+        'überprüfen (siehe unten).',
   ),
   HelpSection(
     title: 'Kartenansicht',
@@ -670,7 +703,10 @@ const _helpSectionsDe = <HelpSection>[
         'gewünscht, eine Ausnahme von der Akku-Optimierung; beides ist in '
         'den Einstellungen mit einem Tipp erreichbar. Im Webbrowser läuft '
         'die Aufzeichnung nur, solange der Tab im Vordergrund und der '
-        'Bildschirm an ist. Fotos/Videos, die während der Fahrt '
+        'Bildschirm an ist. Bei mehrtägiger Aufzeichnung färbt die Karte '
+        'jeden Tag anders, mit Tag · Datum-Etiketten und einer Chip-Leiste; '
+        'Tipp öffnet die Tagesdetails (Notiz/Foto weiterhin möglich). '
+        'Fotos/Videos, die während der Fahrt '
         'aufgenommen wurden, werden nach dem Speichern angeboten. Im '
         'Übersicht-Tab der gespeicherten Fahrt werden sowohl eine '
         'Nettofahrzeit (ohne Wartezeiten) als auch eine Gesamtzeit (mit '

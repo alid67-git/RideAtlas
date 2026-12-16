@@ -6,7 +6,9 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
 
 import 'l10n/gen/app_localizations.dart';
+import 'repositories/advanced_mode_controller.dart';
 import 'repositories/daily_drive_backup_controller.dart';
+import 'repositories/day_detail_stats_layout_controller.dart';
 import 'repositories/live_stats_layout_controller.dart';
 import 'repositories/locale_controller.dart';
 import 'repositories/photo_repository.dart';
@@ -21,6 +23,7 @@ import 'services/gps_recorder.dart';
 import 'navigation/root_navigator.dart';
 import 'widgets/app_update_ui.dart';
 import 'widgets/incoming_track_gate.dart';
+import 'widgets/system_nav_bar_lift.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,6 +50,12 @@ class RideAtlasApp extends StatelessWidget {
         ),
         ChangeNotifierProvider(
           create: (_) => LiveStatsLayoutController()..load(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => DayDetailStatsLayoutController()..load(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => AdvancedModeController()..load(),
         ),
         // Lives above the Navigator so an active recording survives
         // navigating away from RecordScreen - only an explicit "discard"
@@ -106,7 +115,9 @@ class RideAtlasApp extends StatelessWidget {
               // watches the live recorder for completed local days to back up.
               builder: (context, child) => _DailyNoonUpdateHost(
                 child: _DailyDriveBackupHost(
-                  child: child ?? const SizedBox.shrink(),
+                  child: SystemNavBarLift(
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
               home: const HomeMapScreen(),
@@ -152,6 +163,11 @@ class _DailyNoonUpdateHostState extends State<_DailyNoonUpdateHost> {
 
 /// While a multi-day recording runs, uploads each **completed** local day
 /// (not the full cumulative track) into the user-picked Drive/SAF folder.
+///
+/// Catch-up also runs when:
+/// - backup settings finish loading / become configured (folder pick)
+/// - the app returns to foreground (paused overnight with no new GPS ticks)
+/// so missing days are not left waiting for the next motion event.
 class _DailyDriveBackupHost extends StatefulWidget {
   const _DailyDriveBackupHost({required this.child});
 
@@ -161,32 +177,110 @@ class _DailyDriveBackupHost extends StatefulWidget {
   State<_DailyDriveBackupHost> createState() => _DailyDriveBackupHostState();
 }
 
-class _DailyDriveBackupHostState extends State<_DailyDriveBackupHost> {
+class _DailyDriveBackupHostState extends State<_DailyDriveBackupHost>
+    with WidgetsBindingObserver {
   GpsRecorder? _recorder;
+  DailyDriveBackupController? _backup;
   var _listening = false;
+  /// After [DailyDriveBackupController.load] finishes; avoids treating
+  /// every busy/error [notifyListeners] as a reason to re-sync.
+  var _backupReady = false;
+  var _backupWasConfigured = false;
+  Timer? _debounce;
+  Timer? _midnightTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final recorder = context.read<GpsRecorder>();
-    if (_recorder == recorder && _listening) return;
+    final backup = context.read<DailyDriveBackupController>();
+    if (_recorder == recorder && _backup == backup && _listening) return;
+
     _recorder?.removeListener(_onRecorder);
+    _backup?.removeListener(_onBackupChanged);
     _recorder = recorder;
+    _backup = backup;
     _recorder!.addListener(_onRecorder);
+    _backup!.addListener(_onBackupChanged);
     _listening = true;
+    _scheduleMidnightCatchUp();
+    _requestSync(immediate: true);
   }
 
-  void _onRecorder() {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _scheduleMidnightCatchUp();
+      _requestSync(immediate: true);
+    }
+  }
+
+  void _onRecorder() => _requestSync();
+
+  void _onBackupChanged() {
+    final backup = _backup;
+    if (backup == null || backup.isLoading) return;
+    final configured = backup.isConfigured;
+    if (!_backupReady) {
+      _backupReady = true;
+      _backupWasConfigured = configured;
+      if (configured) _requestSync(immediate: true);
+      return;
+    }
+    // Became configured (enabled + folder) — catch up without waiting for
+    // the next GPS point (auto-pause can be silent for hours).
+    if (configured && !_backupWasConfigured) {
+      _backupWasConfigured = true;
+      _requestSync(immediate: true);
+      return;
+    }
+    if (!configured) _backupWasConfigured = false;
+  }
+
+  void _requestSync({bool immediate = false}) {
     final recorder = _recorder;
-    if (recorder == null || !mounted) return;
-    unawaited(
-      context.read<DailyDriveBackupController>().syncFromRecorder(recorder),
-    );
+    final backup = _backup;
+    if (recorder == null || backup == null || !mounted) return;
+    _debounce?.cancel();
+    if (immediate) {
+      // Thorough: rewrite every day present in the open recording so a
+      // stale "backed up" mark cannot skip days that never landed in Drive.
+      unawaited(backup.syncFromRecorder(recorder, thorough: true));
+      return;
+    }
+    // GPS ticks every few seconds; coalesce so Drive is not hammered and
+    // a long point list is not copied on every fix.
+    _debounce = Timer(const Duration(seconds: 8), () {
+      if (!mounted) return;
+      unawaited(backup.syncFromRecorder(recorder));
+    });
+  }
+
+  /// Fires shortly after local midnight so a recording left open (and often
+  /// auto-paused) still uploads yesterday without needing a new GPS fix.
+  void _scheduleMidnightCatchUp() {
+    _midnightTimer?.cancel();
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day + 1, 0, 1);
+    _midnightTimer = Timer(next.difference(now), () {
+      _requestSync(immediate: true);
+      _scheduleMidnightCatchUp();
+    });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _debounce?.cancel();
+    _midnightTimer?.cancel();
     _recorder?.removeListener(_onRecorder);
+    _backup?.removeListener(_onBackupChanged);
     super.dispose();
   }
 
@@ -209,6 +303,7 @@ class _CarBridgeGate extends StatefulWidget {
 
 class _CarBridgeGateState extends State<_CarBridgeGate> {
   late final CarBridge _carBridge;
+  LocaleController? _locale;
 
   @override
   void initState() {
@@ -217,10 +312,13 @@ class _CarBridgeGateState extends State<_CarBridgeGate> {
       recorder: context.read<GpsRecorder>(),
       routeRepository: context.read<RouteRepository>(),
     );
+    _locale = context.read<LocaleController>();
+    _locale!.addListener(_carBridge.refresh);
   }
 
   @override
   void dispose() {
+    _locale?.removeListener(_carBridge.refresh);
     _carBridge.dispose();
     super.dispose();
   }

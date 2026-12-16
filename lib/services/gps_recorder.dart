@@ -10,6 +10,7 @@ import '../models/track_point.dart';
 import 'battery_info.dart';
 import 'gps_fix_filter.dart';
 import 'gpx_parser.dart';
+import 'live_recording_merge.dart';
 import 'native_recording.dart';
 
 const _distance = Distance();
@@ -24,6 +25,7 @@ double effectiveRecordingSpeedKmh({
   required double displacementKmh,
 }) =>
     min(dopplerKmh, displacementKmh);
+
 
 /// Live HUD / auto-pause speed for one fix.
 ///
@@ -45,14 +47,12 @@ double recordingHudSpeedKmh({
   );
 }
 
-/// Location settings for the Dart-side recording stream (iOS / web /
-/// desktop). Android uses [NativeRecording] instead.
+/// Location settings for the Dart-side recording stream on platforms that
+/// do **not** use [NativeRecording] (web / desktop). Android and iOS own
+/// GPS natively so the screen-off / engine-freeze path cannot drop points.
 ///
-/// iPhone: plain [LocationSettings] + `distanceFilter: 5` plus Core
-/// Location's automatic pause made fixes very sparse; every accepted point
-/// briefly showed speed then the next sub-gate hop zeroed it. Use
-/// [AppleSettings] with no distance filter and pause disabled so updates
-/// keep arriving while the screen is on.
+/// Kept for the idle map preview stream on iOS (before a ride starts) and
+/// for any non-native recording targets.
 LocationSettings recordingLocationSettings() {
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
     return AppleSettings(
@@ -60,8 +60,9 @@ LocationSettings recordingLocationSettings() {
       activityType: ActivityType.otherNavigation,
       distanceFilter: 0,
       pauseLocationUpdatesAutomatically: false,
-      // No UIBackgroundModes / Always permission yet — keep false so iOS
-      // does not expect background delivery we have not declared.
+      // Ride recording itself uses [RecordingLocationManager]; this stream
+      // is only the pre-start map seed. Background flags stay off here so
+      // we do not run two background location clients at once.
       allowBackgroundLocationUpdates: false,
       showBackgroundLocationIndicator: false,
     );
@@ -79,18 +80,19 @@ enum RecordingStartError {
   serviceDisabled,
   permissionDenied,
 
-  /// Android only: the OS still has the app on "while in use" location
-  /// access. Screen-lock / background recording needs "Allow all the time".
+  /// Android / iOS: the OS still has the app on "while in use" location
+  /// access. Screen-lock / background recording needs "Allow all the time"
+  /// (Android) or "Always" (iOS).
   backgroundPermissionDenied,
 }
 
 /// Records the device's live position into a growing list of [TrackPoint]s.
 ///
-/// On Android, GPS is collected by a native foreground service
-/// ([NativeRecording]) so points keep arriving while the screen is off -
-/// Dart-side geolocator streams freeze with the Flutter engine under Doze.
-/// Elsewhere (web / desktop) this uses [Geolocator.getPositionStream] and
-/// only works while the tab/window is active.
+/// On Android and iOS, GPS is collected natively ([NativeRecording]) so
+/// points keep arriving while the screen is off — Dart Geolocator streams
+/// freeze with the Flutter engine. Elsewhere (web / desktop) this uses
+/// [Geolocator.getPositionStream] and only works while the tab/window is
+/// active.
 class GpsRecorder extends ChangeNotifier {
   // Stationary / traffic-light floor. Kept low so a slow walk (~3–5 km/h)
   // stays in the recording state instead of flipping into auto-pause.
@@ -281,18 +283,18 @@ class GpsRecorder extends ChangeNotifier {
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
-    if (!kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        permission == LocationPermission.whileInUse) {
+    final needsAlways = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    if (needsAlways && permission == LocationPermission.whileInUse) {
+      // Second prompt upgrades to Always / Allow all the time.
       permission = await Geolocator.requestPermission();
     }
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
       return RecordingStartError.permissionDenied;
     }
-    if (!kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        permission != LocationPermission.always) {
+    if (needsAlways && permission != LocationPermission.always) {
       return RecordingStartError.backgroundPermissionDenied;
     }
 
@@ -621,16 +623,10 @@ class GpsRecorder extends ChangeNotifier {
     return rawKmh;
   }
 
-  /// Above any real vehicle speed this app expects to record - a fix that
-  /// implies faster than this since the last *accepted* point is a
-  /// reflected/multipath GPS glitch (common near junctions, tall buildings,
-  /// underpasses), not real motion. Rejected points are simply left out of
-  /// the track rather than accepted-then-corrected, so a bad fix can't
-  /// spike the drawn route out to some other spot and back. Comparing
-  /// against the last *accepted* point (not the last raw fix) means a run
-  /// of several consecutive bad fixes gets skipped in full rather than each
-  /// one anchoring the next comparison to more noise.
-  static const _maxPlausibleSpeedKmh = 250.0;
+  /// Hard teleport ceiling while recording — same as
+  /// [maxPlausibleTrackSpeedKmh]. Isolated >120 km/h hops are cleaned by
+  /// [_pruneGpsGlitchPoints] once the next fix arrives (need two hops to
+  /// tell a lone glitch from sustained highway speed).
 
   /// How many recent points to re-scan for spike-and-return glitches after
   /// each fix ([findExcursionPointIndices] lookahead is ~150).
@@ -660,7 +656,7 @@ class GpsRecorder extends ChangeNotifier {
     if (dtSeconds <= 0) return true;
     final meters = _distance(last.latLng, latLng);
     final impliedKmh = (meters / dtSeconds) * 3.6;
-    return impliedKmh <= _maxPlausibleSpeedKmh;
+    return impliedKmh <= maxPlausibleTrackSpeedKmh;
   }
 
   void _recomputeDistanceMeters() {
@@ -766,7 +762,7 @@ class GpsRecorder extends ChangeNotifier {
         if (dtSeconds > 0) {
           final impliedKmh =
               (_distance(prevFixLatLng, here) / dtSeconds) * 3.6;
-          if (impliedKmh > _maxPlausibleSpeedKmh) {
+          if (impliedKmh > maxPlausibleTrackSpeedKmh) {
             notifyListeners();
             return;
           }
@@ -821,8 +817,17 @@ class GpsRecorder extends ChangeNotifier {
       _stationarySince = null;
     }
 
+    // Coastal multipath often reports a large accuracy circle while the
+    // fix jumps tens of metres toward open water. Keep the HUD update
+    // above, but do not append those hops to the red line.
+    final accuracyTooPoorForHop = _points.isNotEmpty &&
+        pos.accuracy.isFinite &&
+        pos.accuracy > 40 &&
+        hopFromLast > 35;
+
     if (_isPlausiblePoint(here, pos.timestamp) &&
-        (_points.isEmpty || !hopIsNoise)) {
+        (_points.isEmpty || !hopIsNoise) &&
+        !accuracyTooPoorForHop) {
       _points.add(
         TrackPoint(
           latLng: here,
@@ -881,6 +886,114 @@ class GpsRecorder extends ChangeNotifier {
       unawaited(NativeRecording.setPaused(false, manualPaused: false));
       unawaited(_persistSession());
     }
+    notifyListeners();
+  }
+
+  /// Folds an external track into this unfinished session: for every local
+  /// calendar day present in [incoming], existing live points on that day
+  /// are replaced; other days are kept. Sorts by GPS time, rewrites the
+  /// Android JSONL when supported, and leaves the session **paused** so the
+  /// rider can check the map before resuming.
+  ///
+  /// Returns a no-op result (empty [LiveRecordingMergeResult.replacedDays])
+  /// when [incoming] has no timed points. Throws if the recorder is idle.
+  Future<LiveRecordingMergeResult> mergeExternalPoints(
+    List<TrackPoint> incoming,
+  ) async {
+    if (isIdle) {
+      throw StateError('Cannot merge into an idle recording');
+    }
+
+    // Pull any buffered native fixes while still unlocked, then pause so
+    // Android stops appending during the JSONL rewrite and the rider can
+    // review before resuming. Pausing first would sticky-lock and drop the
+    // drained hops as "noise".
+    if (NativeRecording.isSupported) {
+      await _drainNativePoints();
+    }
+    if (isRecording) {
+      pause();
+    }
+
+    final result = mergePointsReplacingImportedDays(
+      existing: List<TrackPoint>.from(_points),
+      incoming: incoming,
+    );
+    if (result.replacedDays.isEmpty) {
+      notifyListeners();
+      return result;
+    }
+
+    await _installMergedPoints(result.points);
+    return result;
+  }
+
+  /// Installs a precomputed full track (e.g. [replaceSingleCalendarDay]) into
+  /// the live buffer and Android JSONL. Leaves the session paused.
+  Future<void> installMergedPoints(List<TrackPoint> points) async {
+    if (isIdle) {
+      throw StateError('Cannot install into an idle recording');
+    }
+    if (NativeRecording.isSupported) {
+      await _drainNativePoints();
+    }
+    if (isRecording) {
+      pause();
+    }
+    await _installMergedPoints(points);
+  }
+
+  Future<void> _installMergedPoints(List<TrackPoint> points) async {
+    _points
+      ..clear()
+      ..addAll(points);
+    _recomputeDistanceMeters();
+    _seenNativeTimeMs
+      ..clear()
+      ..addAll([
+        for (final p in _points)
+          if (p.time != null) p.time!.toUtc().millisecondsSinceEpoch,
+      ]);
+
+    DateTime? earliestGps;
+    for (final p in _points) {
+      final t = p.time;
+      if (t == null) continue;
+      if (earliestGps == null || t.isBefore(earliestGps)) earliestGps = t;
+    }
+    if (earliestGps != null) {
+      final localStart = earliestGps.toLocal();
+      if (_startedAt == null || localStart.isBefore(_startedAt!)) {
+        _startedAt = localStart;
+      }
+    }
+
+    if (_points.isNotEmpty) {
+      _currentAltitude = _points.last.elevation;
+    }
+
+    if (NativeRecording.isSupported) {
+      final maps = <Map<String, Object?>>[
+        for (final p in _points)
+          {
+            'latitude': p.latLng.latitude,
+            'longitude': p.latLng.longitude,
+            'altitude': p.elevation ?? 0.0,
+            'speed': 0.0,
+            'bearing': 0.0,
+            'timeMs': p.time?.toUtc().millisecondsSinceEpoch ?? 0,
+            'accuracy': 0.0,
+          },
+      ];
+      try {
+        await NativeRecording.replaceAllPoints(maps);
+        _nativeIngestedCount = maps.length;
+      } catch (_) {
+        _nativeIngestedCount = maps.length;
+      }
+      unawaited(_persistSession());
+    }
+
     notifyListeners();
   }
 

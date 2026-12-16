@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RideAtlas — Ad Hoc Install</title>
+  <style>
+    :root {
+      --bg: #1a2332;
+      --fg: #f4f7fb;
+      --accent: #c45c26;
+      --muted: #9db0c4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      color: var(--fg);
+      background:
+        radial-gradient(1100px 560px at 15% -15%, #c45c2644, transparent 58%),
+        radial-gradient(800px 480px at 100% 10%, #2a4a6a55, transparent 50%),
+        var(--bg);
+      display: grid;
+      place-items: center;
+      padding: 2rem 1.25rem;
+    }
+    main {
+      width: min(28rem, 100%);
+      text-align: center;
+    }
+    h1 {
+      font-size: clamp(2rem, 8vw, 2.75rem);
+      letter-spacing: -0.03em;
+      margin: 0 0 0.5rem;
+    }
+    p {
+      color: var(--muted);
+      line-height: 1.45;
+      margin: 0 0 1.5rem;
+    }
+    a.install {
+      display: inline-block;
+      background: var(--accent);
+      color: var(--fg);
+      text-decoration: none;
+      font-weight: 650;
+      padding: 0.95rem 1.4rem;
+      border-radius: 0.85rem;
+    }
+    a.install:active { transform: scale(0.98); }
+    small {
+      display: block;
+      margin-top: 1.25rem;
+      color: var(--muted);
+      font-size: 0.85rem;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>RideAtlas</h1>
+    <p>Kayıtlı iPhone’unuza Ad Hoc kurulum (DayAtlas ile aynı yol). Yalnızca <strong>Safari</strong>’de açın.</p>
+    <a class="install"
+       href="itms-services://?action=download-manifest&amp;url=https%3A%2F%2Fgithub.com%2Falid67-git%2FRideAtlas%2Freleases%2Fdownload%2Fios-adhoc-latest%2Fmanifest.plist">
+      RideAtlas’ı Yükle
+    </a>
+    <small>
+      Kurulumdan sonra gerekirse:<br />
+      Ayarlar → Genel → VPN ve Cihaz Yönetimi → Güven
+    </small>
+  </main>
+</body>
+</html>

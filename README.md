@@ -8,6 +8,34 @@ GPX/KML rotalarını haritada gösteren ve detaylı analiz eden bir Flutter uygu
 
 Tarayıcıdan açılır; kurulum gerekmez. İçe aktardığın GPX/KML dosyaları **o cihazın tarayıcısında** saklanır (GitHub’da değil). Telefon ve bilgisayar birbirini otomatik senkron etmez.
 
+## iPhone (native)
+
+İki Codemagic yolu (DayAtlas / MediaAtlas deseni), kök [`codemagic.yaml`](codemagic.yaml):
+
+| Workflow | Ne yapar | Ne zaman |
+| --- | --- | --- |
+| `ios-testflight` | App Store imzası → TestFlight | Davet maili / TestFlight çalışıyorsa |
+| `ios-adhoc` | Ad Hoc IPA → GitHub Release + Safari OTA | TestFlight daveti gelmiyorsa (DayAtlas’ta kullandığımız yol) |
+
+- Bundle ID: `com.rideatlas.rideatlas`
+- İmza: ASC entegrasyonu adı `Codemagic` + env group `code-signing` (`CERTIFICATE_PRIVATE_KEY`, Ad Hoc için ayrıca `GH_PAT`)
+
+### Ad Hoc kurulum (önerilen, DayAtlas gibi)
+
+1. Codemagic → RideAtlas → **Start new build** → workflow **`ios-adhoc`** → branch `main`
+2. Bitince iPhone **Safari**: https://alid67-git.github.io/RideAtlas/install-adhoc.html → **RideAtlas’ı Yükle**
+3. Gerekirse: Ayarlar → Genel → VPN ve Cihaz Yönetimi → profiline güven
+4. Kayıt için: Ayarlar → RideAtlas → Konum → **Her zaman**
+
+Telefon UDID’i DayAtlas’takiyle aynı varsayılan (`REGISTER_DEVICE_UDID`); başka cihaz için Codemagic env ile değiştir.
+
+### TestFlight
+
+1. App Store Connect’te RideAtlas app kaydı + Codemagic `ios-testflight`
+2. Telefonda TestFlight → daveti **Accepted** → kur
+
+Mac / Xcode şart değil.
+
 ## Özellikler
 
 - `.gpx`, `.kml` ve `.kmz` dosyası içe aktarma ve cihazda saklama

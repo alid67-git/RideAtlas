@@ -1,34 +1,48 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' show max, min, pi;
 
-import 'package:flutter/foundation.dart' show compute, kIsWeb;
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:hive/hive.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../l10n/gen/app_localizations.dart';
+import '../l10n/import_errors.dart';
 import '../models/base_map_style.dart';
 import '../models/gpx_route.dart';
+import '../models/parsed_track.dart';
 import '../models/route_photo.dart';
 import '../models/track_point.dart';
 import '../models/waypoint.dart';
+import '../repositories/advanced_mode_controller.dart';
+import '../repositories/daily_drive_backup_controller.dart';
 import '../repositories/photo_repository.dart';
 import '../repositories/route_repository.dart';
 import '../services/daily_analysis.dart';
+import '../services/day_export.dart';
 import '../services/exif_gps.dart';
+import '../services/gpx_parser.dart';
+import '../services/live_recording_merge.dart';
 import '../services/map_camera_fit.dart';
 import '../services/route_geography.dart';
+import '../services/run_day_export.dart'
+    show
+        exportSingleCalendarDay,
+        pickExportDestination,
+        pickExportFormat,
+        runPreparedDayExport;
 import '../services/track_display_simplify.dart';
 import '../services/track_io.dart';
+import '../widgets/busy_progress_dialog.dart';
+import '../widgets/day_detail_sheet.dart';
+import '../widgets/day_export_dialog.dart';
 import '../widgets/recording_indicator.dart';
 import '../widgets/route_photo_strip.dart';
+import '../widgets/map_attribution.dart';
 import 'analysis_sheet.dart';
 import 'location_picker_screen.dart';
 import 'route_anomaly_editor_screen.dart';
@@ -52,6 +66,7 @@ bool _looksLikeVideo(XFile file) {
 String _mapStyleLabel(AppLocalizations l10n, BaseMapStyle style) {
   return switch (style.id) {
     'voyager' => l10n.mapStyleVoyager,
+    'osm_local' => l10n.mapStyleOsmLocal,
     'positron' => l10n.mapStylePositron,
     'dark' => l10n.mapStyleDark,
     'satellite' => l10n.mapStyleSatellite,
@@ -212,6 +227,9 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
   /// blank from the filter alone.
   Set<int>? _visibleDayNumbers;
 
+  /// Multi-day routes start as one red line; tap expands day colors / labels.
+  bool _dayBreakdownMode = false;
+
   /// Whether detected-stop pins (rest stops and overnight stays) are drawn
   /// on the map. Off by default so a ride's first view is uncluttered; a
   /// button lets riders reveal them when they want the detail.
@@ -330,11 +348,322 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
         days: days,
         selected: _visibleDayNumbers,
         onChanged: (selected) => setState(() {
+          _dayBreakdownMode = true;
           _visibleDayNumbers = selected;
           _rebuildPolylines();
         }),
       ),
     );
+  }
+
+  List<DayStats> get _visibleDays {
+    final all = _days;
+    final filter = _visibleDayNumbers;
+    if (filter == null) return all;
+    return [for (final d in all) if (filter.contains(d.dayNumber)) d];
+  }
+
+  /// Day pills with a diagonal cascade when midpoints sit on top of each other.
+  List<Marker> _dayMapLabelMarkers() {
+    final labeled = [
+      for (final day in _visibleDays)
+        if (day.points.isNotEmpty) day,
+    ];
+    final offsets = dayLabelStackOffsets(labeled);
+    return [
+      for (var i = 0; i < labeled.length; i++)
+        Marker(
+          point: dayLabelAnchor(labeled[i]),
+          width: 108 + offsets[i].dx.abs() + 8,
+          height: 28 + offsets[i].dy.abs() + 8,
+          alignment: Alignment.center,
+          child: Transform.translate(
+            offset: offsets[i],
+            child: DayMapLabel(
+              day: labeled[i],
+              onTap: () => _openDayDetail(labeled[i]),
+            ),
+          ),
+        ),
+    ];
+  }
+
+  void _openDayDetail(DayStats day) {
+    if (!_dayBreakdownMode) {
+      setState(() {
+        _dayBreakdownMode = true;
+        _rebuildPolylines();
+      });
+    }
+    final previousFilter = _visibleDayNumbers;
+    var keepFocus = false;
+    final advanced = context.read<AdvancedModeController>().enabled;
+    showDayDetailSheet(
+      context: context,
+      day: day,
+      days: _days,
+      startAtFirstDay: false,
+      onExportDay: advanced ? _exportSavedRouteDay : null,
+      onReviseDay: advanced ? _reviseSavedRouteDay : null,
+      onDayChanged: (d) {
+        setState(() {
+          _visibleDayNumbers = {d.dayNumber};
+          _rebuildPolylines();
+        });
+        _fitToDay(d);
+      },
+      onShowOnlyThisDay: (d) {
+        keepFocus = true;
+        setState(() {
+          _visibleDayNumbers = {d.dayNumber};
+          _rebuildPolylines();
+        });
+        _fitToDay(d);
+      },
+      onShowAllDays: previousFilter == null
+          ? null
+          : () {
+              keepFocus = true;
+              setState(() {
+                _visibleDayNumbers = null;
+                _rebuildPolylines();
+              });
+              final route = _route;
+              if (route != null) _fitToRoute(route);
+            },
+    ).whenComplete(() {
+      if (!mounted || keepFocus) return;
+      setState(() {
+        _visibleDayNumbers = previousFilter;
+        _rebuildPolylines();
+      });
+    });
+  }
+
+  /// Export one calendar day: destination → format → RideAtlas_yyyy-MM-dd.
+  Future<void> _exportSavedRouteDay(DayStats day) async {
+    final route = _route;
+    final points = _points;
+    if (route == null || points == null) return;
+    await exportSingleCalendarDay(
+      context: context,
+      routeName: route.name,
+      points: points,
+      waypoints: _waypoints ?? const [],
+      day: day.date,
+    );
+  }
+
+  /// Replace one calendar day on the saved route with a picked GPX/KML.
+  Future<bool> _reviseSavedRouteDay(DayStats day) async {
+    final route = _route;
+    final existing = _points;
+    if (route == null || existing == null) return false;
+    final l10n = AppLocalizations.of(context)!;
+
+    final picked = await pickTrackFiles();
+    if (picked == null || picked.files.isEmpty || !mounted) return false;
+    final file = picked.files.single;
+    if (!isSupportedTrackFileName(file.name)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.unsupportedTrackFileType)),
+      );
+      return false;
+    }
+
+    late final List<TrackPoint> incoming;
+    final readBusy = await showBusyProgress(
+      context,
+      message: l10n.busyReadingFileNamed(file.name),
+    );
+    try {
+      final bytes = await readPickedTrackBytes(file);
+      if (bytes == null) {
+        await readBusy.close();
+        if (!mounted) return false;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.fileNotReadable)),
+        );
+        return false;
+      }
+      try {
+        final xml = decodeTrackBytes(bytes, fileName: file.name);
+        await Future<void>.delayed(Duration.zero);
+        incoming = parseTrackXml(xml).points;
+      } on FormatException catch (e) {
+        await readBusy.close();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(importFormatErrorMessage(l10n, e))),
+          );
+        }
+        return false;
+      } catch (e) {
+        await readBusy.close();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.importFailedGeneric('$e'))),
+          );
+        }
+        return false;
+      }
+    } finally {
+      await readBusy.close();
+    }
+    if (!mounted) return false;
+
+    final preview = replaceSingleCalendarDay(
+      existing: existing,
+      targetDay: day.date,
+      incoming: incoming,
+    );
+    if (preview.replacedDays.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.dayDetailReviseNoPoints)),
+      );
+      return false;
+    }
+
+    final dayLabel =
+        '${l10n.dayLabel(day.dayNumber)} · ${DateFormat('d MMMM yyyy, EEEE', Localizations.localeOf(context).languageCode).format(day.date)}';
+    final ok = await confirmDayReviseDialog(
+      context: context,
+      dayLabel: dayLabel,
+      fileName: file.name,
+    );
+    if (!ok || !mounted) return false;
+
+    try {
+      await runBusyProgress(
+        context: context,
+        message: l10n.busySavingRoute,
+        action: (_) async {
+          final repo = context.read<RouteRepository>();
+          final oldXml = await repo.readTrackContent(route);
+          final oldParsed = parseTrackXml(oldXml);
+          final xml = exportTrack(
+            name: route.name,
+            points: preview.points,
+            waypoints: oldParsed.waypoints,
+            format: TrackFormat.gpx,
+          );
+          final metadata = buildRouteMetadata(
+            id: route.id,
+            name: route.name,
+            importedAt: route.importedAt,
+            parsed: ParsedTrack(
+              points: preview.points,
+              waypoints: oldParsed.waypoints,
+              suggestedName: null,
+            ),
+            batteryStartPercent: route.batteryStartPercent,
+            batteryEndPercent: route.batteryEndPercent,
+          );
+          await repo.updateContent(
+            id: route.id,
+            xml: xml,
+            metadata: metadata,
+          );
+          if (!mounted) return;
+          await context
+              .read<DailyDriveBackupController>()
+              .forgetBackedUpDays(preview.replacedDays);
+        },
+      );
+      if (!mounted) return true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            l10n.dayDetailReviseSuccessDetailed(dayLabel, incoming.length),
+          ),
+        ),
+      );
+      // Repo listener reloads the map; force a load if snapshot is stale.
+      unawaited(_load());
+      return true;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.importFailedGeneric('$e'))),
+        );
+      }
+      return false;
+    }
+  }
+
+  void _fitToDay(DayStats day) {
+    final pts = [for (final p in day.points) p.latLng];
+    if (pts.isEmpty) return;
+    if (pts.length < 2) {
+      _mapController.move(pts.first, 14);
+      return;
+    }
+    fitMapToBounds(
+      _mapController,
+      bounds: LatLngBounds.fromPoints(pts),
+    );
+  }
+
+  /// Multi-day: red line tap → expand day colors; day segment → detail.
+  void _onMapTap(TapPosition tapPosition, LatLng latlng) {
+    if (_days.length < 2 || _trackDrawing) return;
+    final points = _points;
+    if (points == null || points.length < 2) return;
+
+    if (!_dayBreakdownMode) {
+      final hitRed = findNearestTrackHit(
+        tap: latlng,
+        zoom: _mapController.camera.zoom,
+        tracks: [
+          (
+            id: 'full',
+            name: 'full',
+            points: [for (final p in points) p.latLng],
+          ),
+        ],
+      );
+      if (hitRed != null) {
+        setState(() {
+          _dayBreakdownMode = true;
+          _rebuildPolylines();
+        });
+      }
+      return;
+    }
+
+    final visible = _visibleDays;
+    if (visible.isEmpty) return;
+    final hit = findNearestTrackHit(
+      tap: latlng,
+      zoom: _mapController.camera.zoom,
+      tracks: [
+        for (final d in visible)
+          (
+            id: '${d.dayNumber}',
+            name: '${d.dayNumber}',
+            points: [for (final p in d.points) p.latLng],
+          ),
+      ],
+    );
+    if (hit == null) {
+      setState(() {
+        _dayBreakdownMode = false;
+        _visibleDayNumbers = null;
+        _rebuildPolylines();
+      });
+      return;
+    }
+    final num = int.tryParse(hit.id);
+    if (num == null) return;
+    DayStats? day;
+    for (final d in visible) {
+      if (d.dayNumber == num) {
+        day = d;
+        break;
+      }
+    }
+    if (day == null) return;
+    _openDayDetail(day);
   }
 
   GpxRoute? get _route {
@@ -364,6 +693,14 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
     final points = _points;
     if (points == null || points.isEmpty) {
       _polylines = const [];
+      return;
+    }
+    if (_days.length < 2 || !_dayBreakdownMode) {
+      _polylines = buildTrackPolylines(
+        points: points,
+        days: const [],
+        visibleDayNumbers: null,
+      );
       return;
     }
     _polylines = buildTrackPolylines(
@@ -561,7 +898,10 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
     if (points == null) return;
     showDialog<void>(
       context: context,
-      builder: (_) => AnalysisSheet(route: route, points: points),
+      builder: (_) => AnalysisSheet(
+        route: route,
+        points: points,
+      ),
     );
   }
 
@@ -610,74 +950,36 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
     final points = _points;
     if (points == null) return;
 
-    final format = await showDialog<TrackFormat>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(AppLocalizations.of(context)!.exportFormatQuestion),
-        children: [
-          for (final f in TrackFormat.values)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, f),
-              child: Text(f.label),
-            ),
-        ],
-      ),
-    );
+    // What / where first — file names are RideAtlas_yyyy-MM-dd; no second
+    // “rename” dialog (that used to feel redundant after day selection).
+    // Day-scope picker is Advanced-only.
+    final days = splitIntoDays(points);
+    final advanced = context.read<AdvancedModeController>().enabled;
+    late final DayExportPlan plan;
+    if (advanced && days.length >= 2) {
+      final chosen = await showDayExportDialog(context: context, days: days);
+      if (chosen == null || !mounted) return;
+      plan = chosen;
+    } else {
+      final destination = await pickExportDestination(context);
+      if (destination == null || !mounted) return;
+      plan = DayExportPlan(
+        scope: DayExportScope.fullRoute,
+        destination: destination,
+        selectedDays: const [],
+      );
+    }
+
+    final format = await pickExportFormat(context);
     if (format == null || !mounted) return;
 
-    // Defaults to the route's own saved name - riders only need to type
-    // something different when they actually want to (e.g. a merged
-    // route's auto-generated "A + B" name), not on every single export.
-    final nameController = TextEditingController(text: route.name);
-    final name = await showDialog<String>(
+    await runPreparedDayExport(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(AppLocalizations.of(context)!.exportNameQuestion),
-        content: TextField(controller: nameController, autofocus: true),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(AppLocalizations.of(context)!.cancel),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(context, nameController.text.trim()),
-            child: Text(AppLocalizations.of(context)!.save),
-          ),
-        ],
-      ),
-    );
-    if (name == null || name.isEmpty || !mounted) return;
-
-    final export = buildTrackExport(
-      name: name,
+      plan: plan,
+      routeName: route.name,
       points: points,
       waypoints: _waypoints ?? const [],
       format: format,
-    );
-    XFile shareFile;
-    if (kIsWeb) {
-      // No filesystem to write a real file to - the browser's own
-      // save/share affordance reads the name from XFile.fromData directly.
-      shareFile = XFile.fromData(
-        export.bytes,
-        name: '$name.${export.extension}',
-        mimeType: export.mimeType,
-      );
-    } else {
-      // XFile.fromData doesn't reliably carry its `name:` through to the
-      // share sheet on Android - the receiving app shows some internal
-      // random-looking temp name instead of the one just chosen above. A
-      // real file on disk, named up front, is what actually shows up in
-      // the share sheet.
-      final safeName = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-      final tempDir = await getTemporaryDirectory();
-      final file = File('${tempDir.path}/$safeName.${export.extension}');
-      await file.writeAsBytes(export.bytes);
-      shareFile = XFile(file.path, mimeType: export.mimeType);
-    }
-    await SharePlus.instance.share(
-      ShareParams(files: [shareFile], subject: name),
     );
   }
 
@@ -918,12 +1220,44 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
                   children: [
                     if (days.length > 1) ...[
                       FloatingActionButton.small(
-                        heroTag: 'dayFilter',
-                        tooltip: AppLocalizations.of(context)!.dayFilterTooltip,
-                        onPressed: () => _showDayFilterPicker(days),
-                        child: const Icon(Icons.filter_alt),
+                        heroTag: 'dayBreakdown',
+                        tooltip: _dayBreakdownMode
+                            ? AppLocalizations.of(context)!
+                                .dayBreakdownHideTooltip
+                            : AppLocalizations.of(context)!
+                                .dayBreakdownShowTooltip,
+                        backgroundColor: _dayBreakdownMode
+                            ? Theme.of(context).colorScheme.primary
+                            : null,
+                        foregroundColor: _dayBreakdownMode
+                            ? Theme.of(context).colorScheme.onPrimary
+                            : null,
+                        onPressed: () {
+                          setState(() {
+                            _dayBreakdownMode = !_dayBreakdownMode;
+                            if (!_dayBreakdownMode) {
+                              _visibleDayNumbers = null;
+                            }
+                            _rebuildPolylines();
+                          });
+                        },
+                        child: Icon(
+                          _dayBreakdownMode
+                              ? Icons.calendar_view_day
+                              : Icons.calendar_view_day_outlined,
+                        ),
                       ),
                       const SizedBox(height: 8),
+                      if (_dayBreakdownMode) ...[
+                        FloatingActionButton.small(
+                          heroTag: 'dayFilter',
+                          tooltip:
+                              AppLocalizations.of(context)!.dayFilterTooltip,
+                          onPressed: () => _showDayFilterPicker(days),
+                          child: const Icon(Icons.filter_alt),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                     ],
                     if (stops.isNotEmpty) ...[
                       FloatingActionButton.small(
@@ -1038,7 +1372,11 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
 
     return FlutterMap(
       mapController: _mapController,
-      options: MapOptions(initialCenter: center, initialZoom: 12),
+      options: MapOptions(
+        initialCenter: center,
+        initialZoom: 12,
+        onTap: _onMapTap,
+      ),
       children: [
         TileLayer(
           // Force a fresh tile cache when the rider switches base style -
@@ -1062,6 +1400,8 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
         ),
         MarkerLayer(
           markers: [
+            if (trackReady && _days.length > 1 && _dayBreakdownMode)
+              ..._dayMapLabelMarkers(),
             if (trackReady)
               for (final w in _waypoints ?? const <Waypoint>[])
                 Marker(
@@ -1167,9 +1507,7 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
                 ),
           ],
         ),
-        RichAttributionWidget(
-          attributions: [TextSourceAttribution(_mapStyle.attribution)],
-        ),
+        rideAtlasMapAttribution(context, _mapStyle),
       ],
     );
   }
@@ -1225,18 +1563,19 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
                   child: PopupMenuButton<VoidCallback>(
                     icon: const Icon(Icons.more_vert),
                     onSelected: (action) => action(),
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        value: () => _editRouteAnomalies(context, route),
-                        child: Text(
-                          AppLocalizations.of(context)!.anomalyEditorMenuItem,
+                    itemBuilder: (context) {
+                      final l10n = AppLocalizations.of(context)!;
+                      return [
+                        PopupMenuItem(
+                          value: () => _editRouteAnomalies(context, route),
+                          child: Text(l10n.anomalyEditorMenuItem),
                         ),
-                      ),
-                      PopupMenuItem(
-                        value: () => _deleteRoute(context, route),
-                        child: Text(AppLocalizations.of(context)!.delete),
-                      ),
-                    ],
+                        PopupMenuItem(
+                          value: () => _deleteRoute(context, route),
+                          child: Text(l10n.delete),
+                        ),
+                      ];
+                    },
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1282,9 +1621,55 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
                         color: Theme.of(context).colorScheme.outline,
                       ),
                     ),
+                  if (_days.length > 1) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      AppLocalizations.of(context)!.daysCountLabel(_days.length),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
+            if (_days.length > 1 && !_trackDrawing && _dayBreakdownMode) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 36,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _days.length,
+                  separatorBuilder: (context, index) =>
+                      const SizedBox(width: 6),
+                  itemBuilder: (context, i) {
+                    final day = _days[i];
+                    final selected = _visibleDayNumbers == null ||
+                        _visibleDayNumbers!.contains(day.dayNumber);
+                    final short = DateFormat(
+                      'd MMM',
+                      Localizations.localeOf(context).languageCode,
+                    ).format(day.date);
+                    final l10n = AppLocalizations.of(context)!;
+                    return FilterChip(
+                      selected: selected && _visibleDayNumbers?.length == 1,
+                      showCheckmark: false,
+                      avatar: CircleAvatar(
+                        backgroundColor: day.color,
+                        radius: 6,
+                      ),
+                      label: Text('${l10n.dayLabel(day.dayNumber)} · $short'),
+                      onSelected: (_) {
+                        _fitToDay(day);
+                        _openDayDetail(day);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
           ],
         ),
       ),

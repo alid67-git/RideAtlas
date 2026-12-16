@@ -5,25 +5,22 @@ import 'package:provider/provider.dart';
 
 import '../build_info.dart';
 import '../l10n/gen/app_localizations.dart';
+import '../repositories/advanced_mode_controller.dart';
 import '../repositories/daily_drive_backup_controller.dart';
 import '../repositories/locale_controller.dart';
 import '../repositories/satellite_visibility_controller.dart';
-import '../repositories/stat_icon_settings_controller.dart';
-import '../repositories/vehicle_icon_controller.dart';
 import '../services/app_update_controller.dart';
 import '../services/backup_folder_bridge.dart';
 import '../services/battery_optimization.dart';
+import '../services/gps_recorder.dart';
 import '../services/update_checker.dart';
 import '../services/web_update_check.dart';
 import '../widgets/app_update_ui.dart';
-import '../widgets/vehicle_marker.dart';
 import 'about_screen.dart';
 import 'help_screen.dart';
+import 'interface_settings_screen.dart';
 import 'language_picker.dart';
-import 'live_stats_layout_screen.dart';
 import 'route_list_screen.dart';
-import 'stat_icon_settings_screen.dart';
-import 'vehicle_icon_picker_screen.dart';
 
 /// App-bar-style icon that opens [SettingsScreen]. Replaces the old
 /// language-only icon: language is now one entry inside settings, alongside
@@ -56,8 +53,8 @@ class SettingsScreen extends StatelessWidget {
       'de' => l10n.languageGerman,
       _ => l10n.languageTurkish,
     };
-    final vehicleIcon = context.watch<VehicleIconController>().option;
     final satelliteController = context.watch<SatelliteVisibilityController>();
+    final advanced = context.watch<AdvancedModeController>();
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsTitle)),
@@ -69,7 +66,9 @@ class SettingsScreen extends StatelessWidget {
             subtitle: Text(currentLanguageLabel),
             onTap: () => showLanguagePicker(context),
           ),
-          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+          if (!kIsWeb &&
+              (defaultTargetPlatform == TargetPlatform.android ||
+                  defaultTargetPlatform == TargetPlatform.iOS)) ...[
             const Divider(height: 1),
             ListTile(
               leading: const Icon(Icons.location_on_outlined),
@@ -77,6 +76,8 @@ class SettingsScreen extends StatelessWidget {
               subtitle: Text(l10n.locationAlwaysAllowSubtitle),
               onTap: Geolocator.openAppSettings,
             ),
+          ],
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
             const Divider(height: 1),
             ListTile(
               leading: const Icon(Icons.battery_saver_outlined),
@@ -99,38 +100,6 @@ class SettingsScreen extends StatelessWidget {
           ],
           const Divider(height: 1),
           ListTile(
-            leading: SizedBox(
-              width: 40,
-              height: 40,
-              child: Center(
-                child: SizedBox(
-                  width: vehicleMarkerSize(vehicleIcon),
-                  height: vehicleMarkerSize(vehicleIcon),
-                  child: buildVehicleMarker(vehicleIcon),
-                ),
-              ),
-            ),
-            title: Text(l10n.vehicleIconTitle),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const VehicleIconPickerScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          ListTile(
-            leading: Icon(
-              Icons.route,
-              color: context.watch<StatIconSettingsController>().color,
-            ),
-            title: Text(l10n.statIconSettingsTitle),
-            subtitle: Text(l10n.statIconSettingsSubtitle),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const StatIconSettingsScreen()),
-            ),
-          ),
-          const Divider(height: 1),
-          ListTile(
             leading: const Icon(Icons.list_alt_outlined),
             title: Text(l10n.routesDialogTitle),
             subtitle: Text(l10n.manageRoutesSubtitle),
@@ -141,13 +110,23 @@ class SettingsScreen extends StatelessWidget {
           ),
           const Divider(height: 1),
           ListTile(
-            leading: const Icon(Icons.dashboard_customize_outlined),
-            title: Text(l10n.liveStatsLayoutTitle),
-            subtitle: Text(l10n.liveStatsLayoutSubtitle),
+            leading: const Icon(Icons.palette_outlined),
+            title: Text(l10n.settingsInterfaceSection),
+            subtitle: Text(l10n.settingsInterfaceSubtitle),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const LiveStatsLayoutScreen()),
+              MaterialPageRoute(
+                builder: (_) => const InterfaceSettingsScreen(),
+              ),
             ),
+          ),
+          const Divider(height: 1),
+          SwitchListTile(
+            secondary: const Icon(Icons.tune),
+            title: Text(l10n.advancedModeTitle),
+            subtitle: Text(l10n.advancedModeSubtitle),
+            value: advanced.enabled,
+            onChanged: advanced.setEnabled,
           ),
           const Divider(height: 1),
           ListTile(
@@ -320,13 +299,38 @@ class _CheckForUpdatesTileState extends State<_CheckForUpdatesTile> {
 class _DailyDriveBackupSettings extends StatelessWidget {
   const _DailyDriveBackupSettings();
 
+  Future<void> _pickFolderAndCatchUp(BuildContext context) async {
+    final backup = context.read<DailyDriveBackupController>();
+    final ok = await backup.pickFolder();
+    if (!ok || !context.mounted) return;
+    // Re-selecting the Drive folder is often how riders recover after
+    // permission loss — write every missing day from the live session now.
+    final recorder = context.read<GpsRecorder>();
+    if (recorder.isIdle || recorder.points.isEmpty) return;
+    final l10n = AppLocalizations.of(context)!;
+    final result = await backup.backupDaysPresent(
+      points: List.of(recorder.points),
+      includeToday: true,
+      rewriteExisting: true,
+    );
+    if (!context.mounted) return;
+    if (!result.hadWork) return;
+    final message = result.failed > 0
+        ? l10n.dailyDriveBackupCatchUpFailed(result.written, result.failed)
+        : l10n.dailyDriveBackupCatchUpDone(result.written);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final backup = context.watch<DailyDriveBackupController>();
     final folderLabel = backup.folderName;
+    final errorKey = backup.lastError;
     final subtitle = !backup.enabled
         ? l10n.dailyDriveBackupOffSubtitle
+        : errorKey != null
+        ? l10n.dailyDriveBackupErrorSubtitle(errorKey)
         : folderLabel == null || folderLabel.isEmpty
         ? l10n.dailyDriveBackupPickFolderSubtitle
         : l10n.dailyDriveBackupFolderSubtitle(folderLabel);
@@ -345,8 +349,8 @@ class _DailyDriveBackupSettings extends StatelessWidget {
                   if (value &&
                       (backup.folderUri == null || backup.folderUri!.isEmpty) &&
                       context.mounted) {
-                    final ok = await backup.pickFolder();
-                    if (!ok && context.mounted) {
+                    await _pickFolderAndCatchUp(context);
+                    if (backup.folderUri == null && context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(l10n.dailyDriveBackupPickFolderSubtitle),
@@ -356,7 +360,7 @@ class _DailyDriveBackupSettings extends StatelessWidget {
                   }
                 },
         ),
-        if (backup.enabled)
+        if (backup.enabled) ...[
           ListTile(
             leading: const Icon(Icons.folder_outlined),
             title: Text(l10n.dailyDriveBackupPickFolderTitle),
@@ -372,15 +376,9 @@ class _DailyDriveBackupSettings extends StatelessWidget {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.chevron_right),
-            onTap: backup.isBusy
-                ? null
-                : () async {
-                    final ok = await backup.pickFolder();
-                    if (!ok && context.mounted) {
-                      // Cancelled - leave previous folder as-is.
-                    }
-                  },
+            onTap: backup.isBusy ? null : () => _pickFolderAndCatchUp(context),
           ),
+        ],
       ],
     );
   }

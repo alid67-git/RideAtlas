@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
 
+import '../l10n/resolved_language.dart';
 import '../models/gpx_route.dart';
 import '../services/gpx_parser.dart';
 import '../services/track_io.dart';
@@ -184,7 +185,7 @@ class RouteRepository extends ChangeNotifier {
     // before the map screen even opened.
     final parsed = await compute(parseTrackXml, xml);
     if (parsed.points.isEmpty) {
-      throw const FormatException('Dosyada rota/track noktası bulunamadı.');
+      throw const FormatException('No route/track points found in this file.');
     }
 
     final fingerprint = trackFingerprint(parsed.points);
@@ -205,7 +206,7 @@ class RouteRepository extends ChangeNotifier {
         ? baseName
         : (parsed.suggestedName?.isNotEmpty == true
               ? cleanRouteName(parsed.suggestedName!)
-              : 'Adsız rota');
+              : unnamedRouteLabel());
 
     final route = buildRouteMetadata(
       id: id,
@@ -229,8 +230,28 @@ class RouteRepository extends ChangeNotifier {
   Future<void> rename(String id, String newName) async {
     final index = _routes.indexWhere((r) => r.id == id);
     if (index == -1) return;
-    _routes[index] = _routes[index].copyWith(name: newName);
-    await _persistIndex();
+    final previous = _routes[index];
+    _routes[index] = previous.copyWith(name: newName);
+    final box = await _openBox();
+    // Keep the stored track title in sync with the library name. Otherwise
+    // a later export / re-import can still show the old auto name (e.g. the
+    // merge dialog's "A + B" suggestion the rider had already changed).
+    final xml = box.get(_contentKey(id));
+    if (xml != null) {
+      try {
+        final parsed = parseTrackXml(xml);
+        final rewritten = exportTrack(
+          name: newName,
+          points: parsed.points,
+          waypoints: parsed.waypoints,
+          format: trackFormatOfXml(xml),
+        );
+        await box.put(_contentKey(id), rewritten);
+      } catch (_) {
+        // Index rename still stands if content rewrite fails.
+      }
+    }
+    await _persistIndex(box);
     notifyListeners();
   }
 
@@ -269,7 +290,7 @@ class RouteRepository extends ChangeNotifier {
     final box = await _openBox();
     final content = box.get(_contentKey(route.id));
     if (content == null) {
-      throw StateError('Rota içeriği bulunamadı: ${route.name}');
+      throw StateError('Route content not found: ${route.name}');
     }
     return content;
   }

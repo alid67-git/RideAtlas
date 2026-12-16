@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 import 'package:gpx/gpx.dart' as gpxlib;
@@ -56,6 +57,8 @@ ParsedTrack parseGpxXml(String xml) {
     }
   }
 
+  // `<rte>` is a fallback when there is no track. When both exist we keep
+  // track points only — planned routes often duplicate the recorded line.
   if (points.isEmpty) {
     for (final rte in gpx.rtes) {
       for (final pt in rte.rtepts) {
@@ -251,14 +254,23 @@ double totalDistanceKm(List<TrackPoint> points) {
   return total;
 }
 
-/// Above any real vehicle speed this app expects to record - a fix that
-/// implies faster than this since the last *plausible* point before it is a
-/// reflected/multipath GPS glitch (common near junctions, tall buildings,
-/// underpasses), not real motion. Matches the threshold GpsRecorder rejects
-/// live during recording, so a route recorded before that live filter
-/// existed (or imported from another app/device) can be cleaned up the same
-/// way after the fact.
+/// Absolute ceiling: even sustained hops above this are impossible for any
+/// vehicle this app records (plane/teleport). Used as the hard reject when
+/// consecutive points keep implying extreme speed.
 const maxPlausibleTrackSpeedKmh = 300.0;
+
+/// A **single** hop implying more than this, without the next hop also
+/// staying above it, is treated as an isolated GPS outlier (multipath /
+/// frozen wrong fix). Sustained consecutive hops above this are kept —
+/// that is real riding above 120 km/h, not a glitch.
+const maxIsolatedSpikeKmh = 120.0;
+
+/// Hops covering at least this distance are treated as real travel (ferry /
+/// boat / long GPS gap after moving), not as an "isolated spike", as long as
+/// they stay under [maxPlausibleTrackSpeedKmh]. A ~60 km Pak Bara→Koh Lipe
+/// boat leg with sparse timestamps often implied 120–200 km/h and used to
+/// vanish from the map while the island waypoint still showed.
+const longTravelMinMeters = 2000.0;
 
 /// A single-hop jump has to imply at least this speed *and* cover at least
 /// [_excursionMinJumpMeters] before [findExcursionPointIndices] even
@@ -283,18 +295,28 @@ const _excursionReturnRadiusMeters = 60.0;
 /// seconds to a couple of minutes, not further out.
 const _excursionMaxLookaheadPoints = 150;
 
-/// Indices of points in [points] that imply a physically-impossible speed
-/// jump from the last plausible point before them. Comparing against the
-/// last point that itself passed this check (not just the previous point)
-/// means a run of several consecutive bad fixes gets flagged in full rather
-/// than each one anchoring the next comparison to more noise. This alone
-/// only catches a jump that's *instantly* impossible (over
-/// [maxPlausibleTrackSpeedKmh]) - see [findExcursionPointIndices] for the
-/// more common case of a jump that's individually fast-but-plausible yet
-/// snaps back to nearly where it started a few points later (confirmed in
-/// practice: a device sitting still reported one frozen, wrong coordinate
-/// for about a minute, then reported the true position again - each hop
-/// alone implied "only" ~140 km/h, not an instantly-rejectable spike).
+/// Coastal multipath often sticks 40–400 m off the real corridor for a
+/// handful of fixes, then the track continues near where it left — a
+/// "bridge spike". Neighbours of the cluster stay close; the tip does not.
+const _bridgeSpikeMinStickMeters = 45.0;
+const _bridgeSpikeMaxBridgeMeters = 120.0;
+const _bridgeSpikeMaxClusterPoints = 10;
+const _bridgeSpikeMaxPathMeters = 900.0;
+
+/// Indices of points in [points] that imply a physically-impossible or
+/// isolated GPS speed jump from the last plausible point before them.
+///
+/// Rules for a hop from the last kept point:
+/// - Always reject if above [maxKmh] ([maxPlausibleTrackSpeedKmh]) — teleport.
+/// - Reject if above [maxIsolatedSpikeKmh] (120) **and** the next hop does
+///   not also stay above that threshold — a lone glitch, not real speed.
+/// - Keep if consecutive hops stay above 120 (sustained highway / fast
+///   riding) and under the absolute ceiling.
+///
+/// Comparing against the last point that itself passed this check (not just
+/// the previous point) means a run of several consecutive bad fixes gets
+/// flagged in full. See [findExcursionPointIndices] for spike-and-return
+/// clusters that individually look "only" ~140 km/h.
 /// Used both to silently clean a route for display
 /// ([filterImplausiblePoints]) and to let a rider review exactly which
 /// points would be removed before deleting them from a saved route (see the
@@ -302,37 +324,96 @@ const _excursionMaxLookaheadPoints = 150;
 List<int> findImplausiblePointIndices(
   List<TrackPoint> points, {
   double maxKmh = maxPlausibleTrackSpeedKmh,
+  double isolatedSpikeKmh = maxIsolatedSpikeKmh,
 }) {
   final flagged = <int>{
-    ..._findInstantSpikeIndices(points, maxKmh: maxKmh),
+    ..._findInstantSpikeIndices(
+      points,
+      maxKmh: maxKmh,
+      isolatedSpikeKmh: isolatedSpikeKmh,
+    ),
     ...findExcursionPointIndices(points),
-  }.toList()..sort();
+    ...findBridgeSpikeIndices(points),
+  }.toList()
+    ..sort();
   return flagged;
+}
+
+/// Implied speed (km/h) between two timed points, or null if not computable.
+double? impliedSpeedKmh(TrackPoint from, TrackPoint to) {
+  final t0 = from.time;
+  final t1 = to.time;
+  if (t0 == null || t1 == null) return null;
+  final dtSeconds = t1.difference(t0).inMilliseconds / 1000.0;
+  if (dtSeconds <= 0) return null;
+  final meters = _distance(from.latLng, to.latLng);
+  return (meters / dtSeconds) * 3.6;
+}
+
+/// True when [from]→[to] and [to]→[next] both imply above [isolatedSpikeKmh]
+/// (and not above [maxKmh]): consecutive high-speed hops = real riding.
+bool isSustainedHighSpeedHop({
+  required TrackPoint from,
+  required TrackPoint to,
+  required TrackPoint next,
+  double isolatedSpikeKmh = maxIsolatedSpikeKmh,
+  double maxKmh = maxPlausibleTrackSpeedKmh,
+}) {
+  final inKmh = impliedSpeedKmh(from, to);
+  final outKmh = impliedSpeedKmh(to, next);
+  if (inKmh == null || outKmh == null) return false;
+  return inKmh > isolatedSpikeKmh &&
+      inKmh <= maxKmh &&
+      outKmh > isolatedSpikeKmh &&
+      outKmh <= maxKmh;
 }
 
 List<int> _findInstantSpikeIndices(
   List<TrackPoint> points, {
   double maxKmh = maxPlausibleTrackSpeedKmh,
+  double isolatedSpikeKmh = maxIsolatedSpikeKmh,
 }) {
   final flagged = <int>[];
   TrackPoint? lastPlausible;
   for (var i = 0; i < points.length; i++) {
     final p = points[i];
-    final lastTime = lastPlausible?.time;
-    if (lastPlausible == null || lastTime == null || p.time == null) {
+    final last = lastPlausible;
+    if (last == null || last.time == null || p.time == null) {
       lastPlausible = p;
       continue;
     }
-    final dtSeconds = p.time!.difference(lastTime).inMilliseconds / 1000.0;
-    if (dtSeconds <= 0) {
+    final impliedKmh = impliedSpeedKmh(last, p);
+    if (impliedKmh == null) {
       lastPlausible = p;
       continue;
     }
-    final meters = _distance(lastPlausible.latLng, p.latLng);
-    final impliedKmh = (meters / dtSeconds) * 3.6;
     if (impliedKmh > maxKmh) {
       flagged.add(i);
       continue;
+    }
+    if (impliedKmh > isolatedSpikeKmh) {
+      final meters = _distance(last.latLng, p.latLng);
+      // Long hop under the absolute ceiling = ferry / real displacement,
+      // not a multipath blip a few hundred meters away.
+      if (meters >= longTravelMinMeters) {
+        lastPlausible = p;
+        continue;
+      }
+      // Lone >120 hop without a following high-speed hop = outlier.
+      // At end of track there is no next hop to confirm — keep under the
+      // absolute ceiling (a highway finish must not drop the last fix).
+      final next = i + 1 < points.length ? points[i + 1] : null;
+      if (next != null &&
+          !isSustainedHighSpeedHop(
+            from: last,
+            to: p,
+            next: next,
+            isolatedSpikeKmh: isolatedSpikeKmh,
+            maxKmh: maxKmh,
+          )) {
+        flagged.add(i);
+        continue;
+      }
     }
     lastPlausible = p;
   }
@@ -370,7 +451,9 @@ List<int> findExcursionPointIndices(
         final dtSeconds = t1.difference(t0).inMilliseconds / 1000.0;
         isCandidate = dtSeconds <= 0 || (meters / dtSeconds) * 3.6 >= triggerKmh;
       } else {
-        isCandidate = true;
+        // Untimed multi-km hops are real travel (ferry / sparse exports),
+        // not multipath blips. Only short untimed jumps stay candidates.
+        isCandidate = meters < longTravelMinMeters;
       }
     }
     if (!isCandidate) {
@@ -395,6 +478,18 @@ List<int> findExcursionPointIndices(
       i++;
       continue;
     }
+    // Out-and-back ferry (Pak Bara → Koh Lipe → Pak Bara) also "returns"
+    // nearby, but the path length is tens of km — keep those points.
+    var pathMeters = 0.0;
+    for (var k = i - 1; k < returnIndex; k++) {
+      if (k < 0) continue;
+      pathMeters += _distance(points[k].latLng, points[k + 1].latLng);
+    }
+    if (pathMeters >= longTravelMinMeters * 2) {
+      stableIndex = i;
+      i++;
+      continue;
+    }
     for (var k = i; k < returnIndex; k++) {
       flagged.add(k);
     }
@@ -402,6 +497,71 @@ List<int> findExcursionPointIndices(
     i = returnIndex + 1;
   }
   return flagged;
+}
+
+/// Cross-track distance of [p] from the great-circle-ish segment [a]→[b]
+/// (planar meters via [Distance] chords — fine at spur scales).
+double _crossTrackMeters(LatLng a, LatLng b, LatLng p) {
+  final ab = _distance(a, b);
+  if (ab < 1) return _distance(a, p);
+  final ap = _distance(a, p);
+  final bp = _distance(b, p);
+  // Heron area → height from p to AB.
+  final s = (ab + ap + bp) / 2;
+  final areaSq = s * (s - ab) * (s - ap) * (s - bp);
+  if (areaSq <= 0) return 0;
+  return (2 * math.sqrt(areaSq)) / ab;
+}
+
+/// Short off-corridor spikes whose endpoints nearly bridge: coastal GPS
+/// multipath (false pier / sea jut) without a full ferry-scale path.
+///
+/// Distinguishes real hairpins: those have path ≫ 2× stick-out; a spur
+/// out-and-back has path ≈ 2× stick-out.
+List<int> findBridgeSpikeIndices(List<TrackPoint> points) {
+  if (points.length < 3) return const [];
+  final flagged = <int>{};
+  var i = 1;
+  while (i < points.length - 1) {
+    if (flagged.contains(i)) {
+      i++;
+      continue;
+    }
+    var matched = false;
+    final maxEnd = math.min(
+      i + _bridgeSpikeMaxClusterPoints - 1,
+      points.length - 2,
+    );
+    for (var end = i; end <= maxEnd; end++) {
+      final a = points[i - 1].latLng;
+      final b = points[end + 1].latLng;
+      final bridge = _distance(a, b);
+      if (bridge > _bridgeSpikeMaxBridgeMeters) continue;
+
+      var pathMeters = _distance(a, points[i].latLng);
+      var maxStick = _crossTrackMeters(a, b, points[i].latLng);
+      for (var k = i; k < end; k++) {
+        pathMeters += _distance(points[k].latLng, points[k + 1].latLng);
+        final stick = _crossTrackMeters(a, b, points[k + 1].latLng);
+        if (stick > maxStick) maxStick = stick;
+      }
+      pathMeters += _distance(points[end].latLng, b);
+      if (maxStick < _bridgeSpikeMinStickMeters) continue;
+      if (pathMeters > _bridgeSpikeMaxPathMeters) continue;
+      // Spur out-and-back ≈ 2× stick; hairpin curves are longer.
+      if (pathMeters > maxStick * 2.4 + 50) continue;
+
+      for (var k = i; k <= end; k++) {
+        flagged.add(k);
+      }
+      i = end + 1;
+      matched = true;
+      break;
+    }
+    if (!matched) i++;
+  }
+  final out = flagged.toList()..sort();
+  return out;
 }
 
 /// [points] with every [findImplausiblePointIndices] index removed - used to
@@ -412,8 +572,13 @@ List<int> findExcursionPointIndices(
 List<TrackPoint> filterImplausiblePoints(
   List<TrackPoint> points, {
   double maxKmh = maxPlausibleTrackSpeedKmh,
+  double isolatedSpikeKmh = maxIsolatedSpikeKmh,
 }) {
-  final flagged = findImplausiblePointIndices(points, maxKmh: maxKmh).toSet();
+  final flagged = findImplausiblePointIndices(
+    points,
+    maxKmh: maxKmh,
+    isolatedSpikeKmh: isolatedSpikeKmh,
+  ).toSet();
   if (flagged.isEmpty) return points;
   return [
     for (var i = 0; i < points.length; i++)

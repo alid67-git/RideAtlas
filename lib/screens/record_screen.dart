@@ -16,40 +16,52 @@ import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../l10n/gen/app_localizations.dart';
+import '../l10n/import_errors.dart';
 import '../models/base_map_style.dart';
 import '../models/gpx_route.dart';
 import '../models/route_photo.dart';
 import '../models/track_point.dart';
 import '../models/waypoint.dart';
+import '../repositories/advanced_mode_controller.dart';
 import '../repositories/daily_drive_backup_controller.dart';
 import '../repositories/live_stats_layout_controller.dart';
 import '../repositories/photo_repository.dart';
 import '../repositories/route_repository.dart';
 import '../repositories/vehicle_icon_controller.dart';
+import '../services/backup_folder_bridge.dart';
 import '../services/battery_info.dart';
 import '../services/battery_optimization.dart';
-import '../services/daily_analysis.dart' show colorForDay;
+import '../services/daily_analysis.dart';
+import '../services/day_export.dart';
 import '../services/exif_gps.dart';
 import '../services/gallery_scan.dart';
 import '../services/gps_recorder.dart';
 import '../services/live_location.dart';
+import '../services/live_recording_merge.dart';
 import '../services/gpx_parser.dart';
 import '../services/app_update_controller.dart';
 import '../services/map_camera_fit.dart';
 import '../services/track_heading.dart';
 import '../services/track_display_loader.dart';
 import '../services/track_display_simplify.dart';
+import '../services/recording_name.dart';
+import '../services/run_day_export.dart'
+    show exportSingleCalendarDay, pickExportFormat, runPreparedDayExport;
 import '../services/track_io.dart';
 import '../widgets/app_update_ui.dart';
+import '../widgets/busy_progress_dialog.dart';
+import '../widgets/day_detail_sheet.dart';
+import '../widgets/day_export_dialog.dart';
 import '../widgets/heading_cone.dart';
 import '../widgets/recording_indicator.dart';
 import '../widgets/route_picker_dialog.dart';
 import '../widgets/satellite_count_badge.dart';
 import '../widgets/vehicle_marker.dart';
 import '../widgets/route_photo_strip.dart' show PhotoViewerDialog;
+import '../widgets/map_attribution.dart';
 import 'analysis_sheet.dart' show AnalysisStatCard;
 import 'location_picker_screen.dart';
-import 'map_screen.dart' show MapStylePickerDialog;
+import 'map_screen.dart' show MapStylePickerDialog, buildTrackPolylines;
 import 'ride_photo_picker_screen.dart';
 import 'settings_screen.dart';
 
@@ -59,22 +71,22 @@ const _recordShowMapKey = 'record_show_map';
 const _recordOverlayRouteIdsKey = 'record_overlay_route_ids';
 const _annotationUuid = Uuid();
 
-/// True on a native Android build, where [GpsRecorder] runs a foreground
-/// service and recording survives the app being minimized. Everywhere else
-/// (web, other platforms) recording only continues while this screen is the
-/// active, visible tab/app.
-final _supportsBackgroundRecording =
-    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+/// True on native Android (foreground service) and native iOS (Core Location
+/// background mode + Always permission). Everywhere else (web, desktop)
+/// recording only continues while this screen is the active, visible tab/app.
+final _supportsBackgroundRecording = !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
 
 /// Records a ride live using [GpsRecorder] and, once finished, saves it
 /// through the same import pipeline as a regular GPX file. [GpsRecorder]
 /// lives above the Navigator (see main.dart's providers), so leaving this
 /// screen - back button, navigating elsewhere - never stops a recording in
 /// progress; [RecordingIndicatorOverlay] shows a floating pill back to it
-/// from anywhere in the app. On Android, the recording itself also survives
-/// the whole app being minimized (a foreground service); on other platforms
-/// it only runs while some tab/window of the app stays open - see
-/// AppLocalizations.recordingForegroundNotice for that case.
+/// from anywhere in the app. On Android the recording survives minimize via a
+/// foreground service; on iOS it continues with Location → Always (blue
+/// status bar indicator). Elsewhere it only runs while a tab/window stays
+/// open — see AppLocalizations.recordingForegroundNotice.
 class RecordScreen extends StatefulWidget {
   const RecordScreen({
     super.key,
@@ -135,7 +147,33 @@ class _RecordScreenState extends State<RecordScreen>
   final _overlayPolylines = ValueNotifier<List<Polyline>>(const []);
   final _headingListenable = ValueNotifier<double?>(null);
   List<LatLng> _liveLineCache = [];
+  /// Parallel to [_liveLineCache]: calendar day number for each vertex.
+  List<int> _liveLineDayNumbers = [];
   int _liveLineCacheCount = 0;
+  /// Display-simplified red line (capped); rebuilt on a throttle while recording.
+  List<LatLng> _liveDisplayLine = [];
+  int _liveDisplayLineSourceCount = -1;
+  DateTime? _lastLiveDisplaySimplifyAt;
+  /// Cached day-colored polylines (breakdown / single-day filter).
+  List<Polyline> _liveBreakdownPolys = const [];
+  int _liveBreakdownPolysStamp = -1;
+  DateTime? _lastLiveBreakdownBuildAt;
+  /// Calendar-day split of the live track (incremental while points append).
+  List<DayStats> _liveDays = const [];
+  int _liveDaysPointCount = -1;
+  /// Last time driven-km stats were recomputed for the current live day.
+  DateTime? _lastLiveDayStatsAt;
+  static const _liveDayStatsInterval = Duration(seconds: 12);
+  /// null = all days; otherwise only these day numbers (same as RouteMapScreen).
+  Set<int>? _liveVisibleDayNumbers;
+  /// Day chip strip under mini stats — toggled by the Ruta (route) button.
+  bool _showLiveDayChips = false;
+  /// Multi-day live track starts as one red line; tap the red line (or open
+  /// chips via Ruta) to expand into day-colored segments + labels.
+  bool _liveDayBreakdownMode = false;
+  /// Advanced: day badge parked at the last track tap (tap badge → filter).
+  DayStats? _trackTapDay;
+  LatLng? _trackTapDayPoint;
   bool _starting = false;
   bool _saving = false;
 
@@ -568,10 +606,19 @@ class _RecordScreenState extends State<RecordScreen>
 
   Future<void> _handleOverlayMenuAction(_OverlayMenuAction action) async {
     switch (action) {
+      case _OverlayMenuAction.toggleDayChips:
+        setState(() {
+          _showLiveDayChips = !_showLiveDayChips;
+          if (_showLiveDayChips) {
+            _liveDayBreakdownMode = true;
+          }
+        });
       case _OverlayMenuAction.pick:
         await _pickReferenceRoutes();
       case _OverlayMenuAction.importFile:
         await _importReferenceRoute();
+      case _OverlayMenuAction.importIntoRecording:
+        await _importIntoLiveRecording();
     }
   }
 
@@ -593,7 +640,7 @@ class _RecordScreenState extends State<RecordScreen>
       ).showSnackBar(SnackBar(content: Text(l10n.unsupportedTrackFileType)));
       return;
     }
-    final bytes = file.bytes;
+    final bytes = await readPickedTrackBytes(file);
     if (bytes == null) {
       ScaffoldMessenger.of(
         context,
@@ -610,11 +657,11 @@ class _RecordScreenState extends State<RecordScreen>
       );
     } on DuplicateRouteException catch (e) {
       route = e.existing;
-    } on FormatException catch (_) {
+    } on FormatException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.trackHasNoPoints)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(importFormatErrorMessage(l10n, e))),
+        );
       }
       return;
     } catch (e) {
@@ -636,6 +683,148 @@ class _RecordScreenState extends State<RecordScreen>
       context,
     ).showSnackBar(SnackBar(content: Text(l10n.importedRoutesCount(1))));
     _setShowMap(true);
+  }
+
+  /// Imports GPX/KML from another app into the **current** unfinished
+  /// recording: replaces live points on the imported calendar days, keeps
+  /// other days, then leaves the session paused so the rider can resume.
+  Future<void> _importIntoLiveRecording() async {
+    final recorder = context.read<GpsRecorder>();
+    final l10n = AppLocalizations.of(context)!;
+    if (recorder.isIdle) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.recordImportIntoRecordingNeedActive)),
+      );
+      return;
+    }
+
+    final result = await pickTrackFiles(allowMultiple: true);
+    if (result == null || result.files.isEmpty || !mounted) return;
+
+    final files = result.files;
+    final incoming = <TrackPoint>[];
+    final busy = await showBusyProgress(
+      context,
+      message: l10n.busyReadingFilesProgress(1, files.length),
+    );
+    try {
+      for (var i = 0; i < files.length; i++) {
+        final file = files[i];
+        busy.update(l10n.busyReadingFilesProgress(i + 1, files.length));
+        if (!isSupportedTrackFileName(file.name)) {
+          await busy.close();
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.unsupportedTrackFileType)),
+          );
+          return;
+        }
+        final bytes = await readPickedTrackBytes(file);
+        if (bytes == null) {
+          await busy.close();
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.fileNotReadable)),
+          );
+          return;
+        }
+        try {
+          final xml = decodeTrackBytes(bytes, fileName: file.name);
+          await Future<void>.delayed(Duration.zero);
+          final parsed = parseTrackXml(xml);
+          incoming.addAll(parsed.points);
+        } on FormatException catch (e) {
+          await busy.close();
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(importFormatErrorMessage(l10n, e))),
+            );
+          }
+          return;
+        } catch (e) {
+          await busy.close();
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(l10n.importFailedGeneric('$e'))),
+          );
+          return;
+        }
+      }
+    } finally {
+      await busy.close();
+    }
+    if (!mounted) return;
+
+    final preview = mergePointsReplacingImportedDays(
+      existing: recorder.points,
+      incoming: incoming,
+    );
+    if (preview.replacedDays.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.recordImportIntoRecordingNoTimedPoints)),
+      );
+      return;
+    }
+
+    final locale = Localizations.localeOf(context).languageCode;
+    final dayFmt = DateFormat('d MMM y', locale);
+    final dayList = [
+      for (final d in preview.replacedDays) dayFmt.format(d),
+    ].join(', ');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.recordImportIntoRecordingTitle),
+        content: Text(
+          l10n.recordImportIntoRecordingMessage(
+            preview.replacedDays.length,
+            dayList,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l10n.recordImportIntoRecordingConfirm),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    try {
+      await runBusyProgress(
+        context: context,
+        message: l10n.busyMergingRecording,
+        action: (_) async {
+          final merged = await recorder.mergeExternalPoints(incoming);
+          if (!mounted) return merged;
+          _liveDaysPointCount = -1;
+          _syncLiveDays(recorder.points);
+          await context
+              .read<DailyDriveBackupController>()
+              .forgetBackedUpDays(merged.replacedDays);
+          return merged;
+        },
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            l10n.recordImportIntoRecordingSuccess(preview.replacedDays.length),
+          ),
+        ),
+      );
+      _setShowMap(true);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.importFailedGeneric('$e'))),
+      );
+    }
   }
 
   /// Lets the rider optionally overlay one or more saved GPX tracks under
@@ -1044,7 +1233,8 @@ class _RecordScreenState extends State<RecordScreen>
 
     _liveLocationSub =
         Geolocator.getPositionStream(
-          locationSettings: _supportsBackgroundRecording
+          locationSettings: !kIsWeb &&
+                  defaultTargetPlatform == TargetPlatform.android
               ? AndroidSettings(
                   accuracy: LocationAccuracy.high,
                   distanceFilter: 0,
@@ -1167,16 +1357,16 @@ class _RecordScreenState extends State<RecordScreen>
     }
   }
 
-  /// Returns true when Android has granted "Allow all the time", or when
-  /// this platform doesn't need it. Shows the settings dialog and returns
-  /// false if the user still only has while-in-use access.
+  /// Returns true when Android/iOS has granted Always / "Allow all the
+  /// time", or when this platform doesn't need it. Shows the settings
+  /// dialog and returns false if the user still only has while-in-use.
   Future<bool> _ensureBackgroundLocationPermission() async {
     var permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }
     if (permission == LocationPermission.whileInUse) {
-      // Second, distinct request is how Android exposes "Allow all the time".
+      // Second prompt upgrades to Always (iOS) / Allow all the time (Android).
       permission = await Geolocator.requestPermission();
     }
     if (!mounted) return false;
@@ -1248,7 +1438,19 @@ class _RecordScreenState extends State<RecordScreen>
     }
     _savedPointCount = -1;
     _liveLineCache = [];
+    _liveLineDayNumbers = [];
     _liveLineCacheCount = 0;
+    _liveDisplayLine = [];
+    _liveDisplayLineSourceCount = -1;
+    _liveBreakdownPolys = const [];
+    _liveBreakdownPolysStamp = -1;
+    _liveDays = const [];
+    _liveDaysPointCount = -1;
+    _liveVisibleDayNumbers = null;
+    _showLiveDayChips = false;
+    _liveDayBreakdownMode = false;
+    _trackTapDay = null;
+    _trackTapDayPoint = null;
     _sessionAnnotations.clear();
     await _recorder.discard();
   }
@@ -1259,14 +1461,21 @@ class _RecordScreenState extends State<RecordScreen>
   /// resume recording (the ride continues cumulatively) or reset to zero
   /// (silently - the data was just saved, nothing is lost). Dismissing the
   /// dialog stays paused.
+  /// Default library name: single day keeps start time; multi-day uses
+  /// first–last calendar span (e.g. `Kayıt 4-21 Kas 2026`).
+  String _defaultRecordingName(AppLocalizations l10n) {
+    return l10n.recordingDefaultName(
+      formatRecordingDateSpan(
+        points: _recorder.points,
+        locale: Localizations.localeOf(context).languageCode,
+        fallbackStart: _recorder.startedAt,
+      ),
+    );
+  }
+
   Future<void> _saveRecording() async {
     final l10n = AppLocalizations.of(context)!;
-    final defaultName = l10n.recordingDefaultName(
-      DateFormat(
-        'd MMM yyyy HH:mm',
-        Localizations.localeOf(context).languageCode,
-      ).format(DateTime.now()),
-    );
+    final defaultName = _defaultRecordingName(l10n);
     final controller = TextEditingController(text: defaultName);
     final name = await showDialog<String>(
       context: context,
@@ -1349,6 +1558,19 @@ class _RecordScreenState extends State<RecordScreen>
     }
     if (!mounted) return;
     setState(() => _saving = false);
+
+    // Ask where/how to also write outside the app immediately after naming
+    // — before gallery scan, which can take a long time on multi-day rides
+    // and made riders think Save was already finished.
+    if (mounted) {
+      await _offerExternalSaveAfterRecording(
+        routeName: name,
+        points: points,
+        waypoints: waypoints,
+      );
+      if (!mounted) return;
+    }
+
     if (recordingStart != null) {
       await _offerGalleryMedia(route, recordingStart, points);
       if (!mounted) return;
@@ -1380,6 +1602,167 @@ class _RecordScreenState extends State<RecordScreen>
       await _resetRecording();
     }
     // Dismissed (tap outside / back): stay paused, decide later.
+  }
+
+  /// Mid-recording (or paused): export selected calendar days from the
+  /// live track without finishing the session. Shown when the ride already
+  /// spans 2+ local days — this is the menu riders look for.
+  Future<void> _exportDaysFromLiveRecording() async {
+    final l10n = AppLocalizations.of(context)!;
+    final recorder = context.read<GpsRecorder>();
+    if (recorder.isIdle) return;
+    final points = List<TrackPoint>.from(recorder.points);
+    final days = splitIntoDays(points);
+    if (days.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.recordingExportDaysNeedMulti)),
+      );
+      return;
+    }
+
+    final waypoints = [
+      for (final a in _sessionAnnotations)
+        if (a.hasNote || a.hasPhoto)
+          Waypoint(
+            latLng: a.latLng,
+            name: a.hasNote
+                ? a.note!.trim()
+                : l10n.recordingPhotoWaypointName,
+            description: a.hasPhoto && a.hasNote
+                ? l10n.recordingPhotoWaypointName
+                : null,
+          ),
+    ];
+    final routeName = _defaultRecordingName(l10n);
+
+    // Days + destination first (destination stays pinned in the dialog).
+    final plan = await showDayExportDialog(context: context, days: days);
+    if (plan == null || !mounted) return;
+
+    final format = await pickExportFormat(context);
+    if (format == null || !mounted) return;
+
+    await runPreparedDayExport(
+      context: context,
+      plan: plan,
+      routeName: routeName,
+      points: points,
+      waypoints: waypoints,
+      format: format,
+    );
+  }
+
+  /// After the ride is in the app library: ask where to write the GPX
+  /// file(s) externally. Folder choice always opens the system picker —
+  /// never silently reuse the daily-backup URI (riders expect to pick).
+  Future<void> _offerExternalSaveAfterRecording({
+    required String routeName,
+    required List<TrackPoint> points,
+    required List<Waypoint> waypoints,
+  }) async {
+    final l10n = AppLocalizations.of(context)!;
+    final days = splitIntoDays(points);
+    final folderOk = BackupFolderBridge.isSupported;
+
+    final destination = await showDialog<DayExportDestination?>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) {
+        var selected = folderOk
+            ? DayExportDestination.folder
+            : DayExportDestination.share;
+        return StatefulBuilder(
+          builder: (context, setLocal) => AlertDialog(
+            title: Text(l10n.recordingExternalSaveTitle),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    days.length >= 2
+                        ? l10n.recordingExternalSaveMultiDayMessage(days.length)
+                        : l10n.recordingExternalSaveMessage,
+                  ),
+                  const SizedBox(height: 12),
+                  RadioGroup<DayExportDestination>(
+                    groupValue: selected,
+                    onChanged: (v) {
+                      if (v == null) return;
+                      setLocal(() => selected = v);
+                    },
+                    child: Column(
+                      children: [
+                        if (folderOk)
+                          RadioListTile<DayExportDestination>(
+                            value: DayExportDestination.folder,
+                            title: Text(l10n.dayExportDestinationFolder),
+                            subtitle:
+                                Text(l10n.dayExportDestinationFolderHint),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                          ),
+                        RadioListTile<DayExportDestination>(
+                          value: DayExportDestination.share,
+                          title: Text(l10n.dayExportDestinationShare),
+                          subtitle: Text(l10n.dayExportDestinationShareHint),
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, null),
+                child: Text(l10n.recordingExternalSaveAppOnly),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, selected),
+                child: Text(l10n.dayExportContinue),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    // null = "app only" or dismissed
+    if (destination == null || !mounted) return;
+
+    final format = await pickExportFormat(context);
+    if (format == null || !mounted) return;
+
+    // Day-scope picker is Advanced-only; otherwise write the full track.
+    late final DayExportPlan plan;
+    final advanced = context.read<AdvancedModeController>().enabled;
+    if (advanced && days.length >= 2) {
+      final chosen = await showDayExportDialog(
+        context: context,
+        days: days,
+        // Destination already chosen above — dialog only picks scope/days.
+        fixedDestination: destination,
+      );
+      if (chosen == null || !mounted) return;
+      plan = chosen;
+    } else {
+      plan = DayExportPlan(
+        scope: DayExportScope.fullRoute,
+        destination: destination,
+        selectedDays: const [],
+      );
+    }
+
+    await runPreparedDayExport(
+      context: context,
+      plan: plan,
+      routeName: routeName,
+      points: points,
+      waypoints: waypoints,
+      format: format,
+    );
   }
 
   /// Looks for photos/videos the gallery gained during this ride and, if
@@ -1541,27 +1924,49 @@ class _RecordScreenState extends State<RecordScreen>
     );
   }
 
-  /// Top-left track-management menu: show all / hide all / select / import.
+  /// Top-left track-management menu: day chips / select / import / add into
+  /// this recording. Always opens on tap so “Bu kayda ekle” is findable
+  /// (multi-day used to only toggle chips on short press).
   Widget _buildOverlayMenuButton(AppLocalizations l10n) {
     return ValueListenableBuilder<List<Polyline>>(
       valueListenable: _overlayPolylines,
       builder: (context, overlays, _) {
         final scheme = Theme.of(context).colorScheme;
-        final active = overlays.isNotEmpty;
-        return Material(
-          color: active
-              ? scheme.primary
-              : scheme.surface.withValues(alpha: 0.92),
-          shape: const CircleBorder(),
-          elevation: 2,
-          child: PopupMenuButton<_OverlayMenuAction>(
-            tooltip: l10n.recordOverlayTooltip,
-            icon: Icon(
-              Icons.route,
-              color: active ? scheme.onPrimary : null,
+        final overlayActive = overlays.isNotEmpty;
+        _syncLiveDays(_recorder.points);
+        final multiDayLive =
+            !_recorder.isIdle && _liveDays.length >= 2;
+        final daysOpen = multiDayLive && _showLiveDayChips;
+        final highlighted = overlayActive || daysOpen;
+
+        Future<void> openOverlayMenu() async {
+          final box = context.findRenderObject() as RenderBox?;
+          final overlay =
+              Overlay.of(context).context.findRenderObject() as RenderBox?;
+          if (box == null || overlay == null) return;
+          final position = RelativeRect.fromRect(
+            Rect.fromPoints(
+              box.localToGlobal(Offset.zero, ancestor: overlay),
+              box.localToGlobal(
+                box.size.bottomRight(Offset.zero),
+                ancestor: overlay,
+              ),
             ),
-            onSelected: _handleOverlayMenuAction,
-            itemBuilder: (context) => [
+            Offset.zero & overlay.size,
+          );
+          final action = await showMenu<_OverlayMenuAction>(
+            context: context,
+            position: position,
+            items: [
+              if (multiDayLive)
+                PopupMenuItem(
+                  value: _OverlayMenuAction.toggleDayChips,
+                  child: Text(
+                    _showLiveDayChips
+                        ? l10n.recordingHideDayChipsMenuItem
+                        : l10n.recordingShowDayChipsMenuItem,
+                  ),
+                ),
               PopupMenuItem(
                 value: _OverlayMenuAction.pick,
                 child: Text(l10n.recordOverlaySelectMenuItem),
@@ -1570,7 +1975,32 @@ class _RecordScreenState extends State<RecordScreen>
                 value: _OverlayMenuAction.importFile,
                 child: Text(l10n.recordOverlayImportMenuItem),
               ),
+              if (!_recorder.isIdle &&
+                  context.read<AdvancedModeController>().enabled)
+                PopupMenuItem(
+                  value: _OverlayMenuAction.importIntoRecording,
+                  child: Text(l10n.recordImportIntoRecordingMenuItem),
+                ),
             ],
+          );
+          if (action != null) await _handleOverlayMenuAction(action);
+        }
+
+        return Material(
+          color: highlighted
+              ? scheme.primary
+              : scheme.surface.withValues(alpha: 0.92),
+          shape: const CircleBorder(),
+          elevation: 2,
+          child: IconButton(
+            tooltip: !_recorder.isIdle
+                ? l10n.recordingRouteMenuTooltip
+                : l10n.recordOverlayTooltip,
+            icon: Icon(
+              Icons.route,
+              color: highlighted ? scheme.onPrimary : null,
+            ),
+            onPressed: () => unawaited(openOverlayMenu()),
           ),
         );
       },
@@ -1683,6 +2113,15 @@ class _RecordScreenState extends State<RecordScreen>
                           padding: EdgeInsets.only(top: 4),
                           child: SatelliteCountBadge(),
                         ),
+                        if (!recorder.isIdle &&
+                            context.watch<AdvancedModeController>().enabled) ...[
+                          const SizedBox(width: 8),
+                          _RoundIconButton(
+                            icon: Icons.ios_share,
+                            tooltip: l10n.recordingExportDaysTooltip,
+                            onPressed: _exportDaysFromLiveRecording,
+                          ),
+                        ],
                         const SizedBox(width: 8),
                         _RoundIconButton(
                           icon: Icons.settings,
@@ -1706,15 +2145,21 @@ class _RecordScreenState extends State<RecordScreen>
                         builder: (_, _, _) =>
                             _buildMiniStatsRow(context, l10n, recorder),
                       ),
+                      if (_showLiveDayChips)
+                        _buildLiveDayChipStrip(context, l10n, recorder),
                     ],
-                    if (context.watch<AppUpdateController>().showBanner) ...[
-                      const SizedBox(height: 8),
-                      const AppUpdateBanner(),
-                    ],
-                    if (recorder.isAutoPaused) ...[
-                      const SizedBox(height: 8),
-                      _buildAutoPausedBanner(context, l10n),
-                    ],
+                    // Selector: progress ticks must not rebuild this whole
+                    // chrome column (map overlays / day chips / stats).
+                    Selector<AppUpdateController, bool>(
+                      selector: (_, c) => c.showBanner,
+                      builder: (context, show, _) {
+                        if (!show) return const SizedBox.shrink();
+                        return const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: AppUpdateBanner(),
+                        );
+                      },
+                    ),
                   ],
                 ),
                 ),
@@ -1727,9 +2172,44 @@ class _RecordScreenState extends State<RecordScreen>
             child: SafeArea(
               top: false,
               child: Consumer<GpsRecorder>(
-                builder: (context, recorder, _) => Column(
+                builder: (context, recorder, _) {
+                  _syncLiveDays(recorder.points);
+                  final multiDayLive =
+                      !recorder.isIdle && _liveDays.length >= 2;
+                  return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (multiDayLive) ...[
+                    FloatingActionButton.small(
+                      heroTag: 'liveDayBreakdown',
+                      tooltip: _liveDayBreakdownMode
+                          ? l10n.dayBreakdownHideTooltip
+                          : l10n.dayBreakdownShowTooltip,
+                      backgroundColor: _liveDayBreakdownMode
+                          ? Theme.of(context).colorScheme.primary
+                          : null,
+                      foregroundColor: _liveDayBreakdownMode
+                          ? Theme.of(context).colorScheme.onPrimary
+                          : null,
+                      onPressed: () {
+                        setState(() {
+                          _liveDayBreakdownMode = !_liveDayBreakdownMode;
+                          _showLiveDayChips = _liveDayBreakdownMode;
+                          if (!_liveDayBreakdownMode) {
+                            _liveVisibleDayNumbers = null;
+                            _trackTapDay = null;
+                            _trackTapDayPoint = null;
+                          }
+                        });
+                      },
+                      child: Icon(
+                        _liveDayBreakdownMode
+                            ? Icons.calendar_view_day
+                            : Icons.calendar_view_day_outlined,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   FloatingActionButton.small(
                     heroTag: 'recordMapStyle',
                     tooltip: AppLocalizations.of(context)!.mapStyleTitle,
@@ -1774,7 +2254,8 @@ class _RecordScreenState extends State<RecordScreen>
                     ),
                   ),
                 ],
-              ),
+              );
+                },
               ),
             ),
           ),
@@ -1830,9 +2311,11 @@ class _RecordScreenState extends State<RecordScreen>
           boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6)],
         ),
         child: Text(
-          _supportsBackgroundRecording
-              ? l10n.recordingBackgroundNoticeAndroid
-              : l10n.recordingForegroundNotice,
+          !_supportsBackgroundRecording
+              ? l10n.recordingForegroundNotice
+              : defaultTargetPlatform == TargetPlatform.iOS
+                  ? l10n.recordingBackgroundNoticeIos
+                  : l10n.recordingBackgroundNoticeAndroid,
           style: theme.textTheme.bodySmall,
         ),
       );
@@ -1846,6 +2329,7 @@ class _RecordScreenState extends State<RecordScreen>
         final maxDigitsWidth = constraints.maxWidth.isFinite
             ? (constraints.maxWidth - 40).clamp(48.0, 320.0)
             : 320.0;
+        final autoPaused = recorder.isAutoPaused;
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
           decoration: BoxDecoration(
@@ -1855,32 +2339,62 @@ class _RecordScreenState extends State<RecordScreen>
               BoxShadow(color: Colors.black26, blurRadius: 6),
             ],
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              // One centered line: shrink the glyphs if needed, never wrap.
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: maxDigitsWidth),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: _AnimatedNumber(
-                    value: recorder.currentSpeedKmh,
-                    builder: (context, value) => Text(
-                      value.round().toString(),
-                      maxLines: 1,
-                      softWrap: false,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 92,
-                        fontWeight: FontWeight.w800,
-                        height: 1,
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // One centered line: shrink the glyphs if needed, never wrap.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxDigitsWidth),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: _AnimatedNumber(
+                        value: recorder.currentSpeedKmh,
+                        builder: (context, value) => Text(
+                          value.round().toString(),
+                          maxLines: 1,
+                          softWrap: false,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 92,
+                            fontWeight: FontWeight.w800,
+                            height: 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Text(l10n.speedLabel, style: theme.textTheme.titleMedium),
+                ],
+              ),
+              // Light wash + diagonal red slash + pause mark — speed digits
+              // stay readable; no cramped “Otomatik” text on the pill.
+              if (autoPaused)
+                Positioned.fill(
+                  child: Semantics(
+                    label: l10n.autoPausedLabel,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0x55E65100),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: CustomPaint(
+                        painter: const _AutoPauseSlashPainter(),
+                        child: const Center(
+                          child: Icon(
+                            Icons.pause_rounded,
+                            size: 52,
+                            color: Color(0xE6FFFFFF),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              Text(l10n.speedLabel, style: theme.textTheme.titleMedium),
             ],
           ),
         );
@@ -1929,23 +2443,57 @@ class _RecordScreenState extends State<RecordScreen>
     );
   }
 
-  /// Map page's own auto-paused banner, shown below the mini stats row.
-  Widget _buildAutoPausedBanner(BuildContext context, AppLocalizations l10n) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.tertiaryContainer,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6)],
-      ),
-      child: Text(
-        l10n.autoPausedLabel,
-        textAlign: TextAlign.center,
-        style: theme.textTheme.titleSmall?.copyWith(
-          color: theme.colorScheme.onTertiaryContainer,
-          fontWeight: FontWeight.w700,
-        ),
+  /// Day chips under mini stats while a multi-day session is in progress.
+  Widget _buildLiveDayChipStrip(
+    BuildContext context,
+    AppLocalizations l10n,
+    GpsRecorder recorder,
+  ) {
+    _syncLiveDays(recorder.points);
+    if (_liveDays.length < 2) return const SizedBox.shrink();
+    final locale = Localizations.localeOf(context).languageCode;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.recordingLiveDaysCount(_liveDays.length),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: 36,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _liveDays.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 6),
+              itemBuilder: (context, i) {
+                final day = _liveDays[i];
+                final selected = _liveVisibleDayNumbers == null ||
+                    _liveVisibleDayNumbers!.contains(day.dayNumber);
+                final short = DateFormat('d MMM', locale).format(day.date);
+                return FilterChip(
+                  selected: selected && _liveVisibleDayNumbers?.length == 1,
+                  showCheckmark: false,
+                  avatar: CircleAvatar(
+                    backgroundColor: day.color,
+                    radius: 6,
+                  ),
+                  label: Text('${l10n.dayLabel(day.dayNumber)} · $short'),
+                  onSelected: (_) {
+                    _fitToLiveDay(day);
+                    _openLiveDayDetail(day);
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -2019,6 +2567,15 @@ class _RecordScreenState extends State<RecordScreen>
                       _buildOverlayMenuButton(l10n),
                       const Spacer(),
                       const SatelliteCountBadge(),
+                      if (!recorder.isIdle &&
+                          context.watch<AdvancedModeController>().enabled) ...[
+                        const SizedBox(width: 8),
+                        _RoundIconButton(
+                          icon: Icons.ios_share,
+                          tooltip: l10n.recordingExportDaysTooltip,
+                          onPressed: _exportDaysFromLiveRecording,
+                        ),
+                      ],
                       const SizedBox(width: 8),
                       _RoundIconButton(
                         icon: Icons.settings,
@@ -2032,11 +2589,16 @@ class _RecordScreenState extends State<RecordScreen>
                     ],
                   ),
                 ),
-                if (context.watch<AppUpdateController>().showBanner)
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
-                    child: AppUpdateBanner(),
-                  ),
+                Selector<AppUpdateController, bool>(
+                  selector: (_, c) => c.showBanner,
+                  builder: (context, show, _) {
+                    if (!show) return const SizedBox.shrink();
+                    return const Padding(
+                      padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      child: AppUpdateBanner(),
+                    );
+                  },
+                ),
                 // Total duration lives here, above the auto-paused banner,
                 // rather than paired with "Aktif sürüş süresi" below the
                 // hero speed number - that slot now holds "Mola süresi"
@@ -2322,11 +2884,12 @@ class _RecordScreenState extends State<RecordScreen>
       );
     }
 
-    // Paused: resume, save the ride so far (session keeps going - see
-    // _saveRecording), or reset to zero (confirmation only if unsaved -
-    // see _resetRecording).
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    // Paused: resume, save, or reset. Day export is only the top-bar share.
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      runSpacing: 12,
       children: [
         FloatingActionButton(
           heroTag: 'recordPauseResume',
@@ -2334,7 +2897,6 @@ class _RecordScreenState extends State<RecordScreen>
           onPressed: recorder.resume,
           child: const Icon(Icons.play_arrow),
         ),
-        const SizedBox(width: 16),
         FilledButton.icon(
           onPressed: _saving ? null : _saveRecording,
           icon: _saving
@@ -2346,7 +2908,6 @@ class _RecordScreenState extends State<RecordScreen>
               : const Icon(Icons.save_outlined),
           label: Text(l10n.save),
         ),
-        const SizedBox(width: 16),
         FloatingActionButton(
           heroTag: 'recordReset',
           tooltip: l10n.resetRecordingButton,
@@ -2361,18 +2922,446 @@ class _RecordScreenState extends State<RecordScreen>
     );
   }
 
+  int _dayNumberForLivePoint(TrackPoint p) {
+    final t = p.time;
+    if (t == null) {
+      return _liveLineDayNumbers.isEmpty ? 1 : _liveLineDayNumbers.last;
+    }
+    final day = calendarDayLocal(t);
+    for (final d in _liveDays) {
+      if (d.date == day) return d.dayNumber;
+    }
+    return _liveDays.isEmpty ? 1 : _liveDays.last.dayNumber;
+  }
+
+  void _invalidateLiveDisplayLine() {
+    _liveDisplayLineSourceCount = -1;
+    _liveBreakdownPolysStamp = -1;
+  }
+
   void _syncLiveLineCache(List<TrackPoint> points) {
     if (points.length < _liveLineCacheCount) {
-      _liveLineCache = [for (final p in points) p.latLng];
+      _liveLineCache = <LatLng>[];
+      _liveLineDayNumbers = <int>[];
+      for (final p in points) {
+        _liveLineCache.add(p.latLng);
+        _liveLineDayNumbers.add(_dayNumberForLivePoint(p));
+      }
       _liveLineCacheCount = points.length;
+      _invalidateLiveDisplayLine();
       return;
     }
     for (var i = _liveLineCacheCount; i < points.length; i++) {
-      _liveLineCache.add(points[i].latLng);
+      final p = points[i];
+      _liveLineCache.add(p.latLng);
+      _liveLineDayNumbers.add(_dayNumberForLivePoint(p));
     }
-    _liveLineCacheCount = points.length;
+    if (points.length != _liveLineCacheCount) {
+      _liveLineCacheCount = points.length;
+      // Tip moved — allow display simplify to refresh on throttle.
+    } else {
+      _liveLineCacheCount = points.length;
+    }
   }
 
+  List<LatLng> _ensureLiveDisplayLine({bool force = false}) {
+    _syncLiveLineCache(_recorder.points);
+    if (_liveLineCache.length < 2) {
+      _liveDisplayLine = const [];
+      _liveDisplayLineSourceCount = _liveLineCacheCount;
+      return _liveDisplayLine;
+    }
+    final now = DateTime.now();
+    final grew = _liveLineCacheCount - _liveDisplayLineSourceCount;
+    final freshEnough = !force &&
+        _liveDisplayLine.length >= 2 &&
+        _lastLiveDisplaySimplifyAt != null &&
+        now.difference(_lastLiveDisplaySimplifyAt!) <
+            const Duration(seconds: 5) &&
+        grew >= 0 &&
+        grew < 80;
+    if (freshEnough) {
+      final tip = _liveLineCache.last;
+      if (_liveDisplayLine.isEmpty || _liveDisplayLine.last != tip) {
+        _liveDisplayLine = List<LatLng>.of(_liveDisplayLine)..add(tip);
+      }
+      return _liveDisplayLine;
+    }
+    if (!force &&
+        _liveDisplayLineSourceCount == _liveLineCacheCount &&
+        _liveDisplayLine.length >= 2) {
+      return _liveDisplayLine;
+    }
+    _liveDisplayLine = latLngsForMapDisplay(_liveLineCache);
+    _liveDisplayLineSourceCount = _liveLineCacheCount;
+    _lastLiveDisplaySimplifyAt = now;
+    return _liveDisplayLine;
+  }
+
+  void _pruneLiveVisibleDayFilter() {
+    final filter = _liveVisibleDayNumbers;
+    if (filter == null) return;
+    final valid = {for (final d in _liveDays) d.dayNumber};
+    final next = {for (final n in filter) if (valid.contains(n)) n};
+    _liveVisibleDayNumbers = next.isEmpty ? null : next;
+  }
+
+  void _rebuildLiveDaysFull(List<TrackPoint> points) {
+    _liveDays = splitIntoDays(points);
+    _liveDaysPointCount = points.length;
+    _lastLiveDayStatsAt = DateTime.now();
+    _pruneLiveVisibleDayFilter();
+    _invalidateLiveDisplayLine();
+    // Refresh day numbers against the new split (boundaries may move).
+    if (_liveLineDayNumbers.length == points.length) {
+      for (var i = 0; i < points.length; i++) {
+        _liveLineDayNumbers[i] = _dayNumberForLivePoint(points[i]);
+      }
+    }
+  }
+
+  /// Keeps [_liveDays] in sync without re-running [splitIntoDays] over the
+  /// whole multi-day track on every GPS fix. Append-only updates touch only
+  /// the current calendar day; driven-km stats for that day refresh at most
+  /// every [_liveDayStatsInterval] (forced on day detail / full rebuild).
+  void _syncLiveDays(List<TrackPoint> points, {bool forceStats = false}) {
+    if (points.length == _liveDaysPointCount && !forceStats) return;
+
+    if (_liveDaysPointCount < 0 ||
+        points.length < _liveDaysPointCount ||
+        _liveDays.isEmpty) {
+      _rebuildLiveDaysFull(points);
+      return;
+    }
+
+    final from = _liveDaysPointCount;
+    _liveDaysPointCount = points.length;
+
+    DateTime? batchDay;
+    final appended = <TrackPoint>[];
+    for (var i = from; i < points.length; i++) {
+      final p = points[i];
+      final t = p.time;
+      if (t == null) continue;
+      final day = calendarDayLocal(t);
+      if (batchDay != null && day != batchDay) {
+        _rebuildLiveDaysFull(points);
+        return;
+      }
+      batchDay = day;
+      appended.add(p);
+    }
+    if (batchDay == null || appended.isEmpty) {
+      if (forceStats && _liveDays.isNotEmpty) {
+        final last = _liveDays.last;
+        _liveDays = [
+          ..._liveDays.sublist(0, _liveDays.length - 1),
+          buildDayStats(
+            dayNumber: last.dayNumber,
+            date: last.date,
+            dayPoints: last.points,
+          ),
+        ];
+        _lastLiveDayStatsAt = DateTime.now();
+      }
+      return;
+    }
+
+    final last = _liveDays.last;
+    if (batchDay.isBefore(last.date)) {
+      _rebuildLiveDaysFull(points);
+      return;
+    }
+
+    if (batchDay.isAfter(last.date)) {
+      _liveDays = [
+        ..._liveDays,
+        buildDayStats(
+          dayNumber: last.dayNumber + 1,
+          date: batchDay,
+          dayPoints: List<TrackPoint>.from(appended),
+        ),
+      ];
+      _lastLiveDayStatsAt = DateTime.now();
+      return;
+    }
+
+    final dayPoints = List<TrackPoint>.of(last.points)..addAll(appended);
+    final now = DateTime.now();
+    final statsDue = forceStats ||
+        _lastLiveDayStatsAt == null ||
+        now.difference(_lastLiveDayStatsAt!) >= _liveDayStatsInterval;
+    if (statsDue) {
+      _liveDays = [
+        ..._liveDays.sublist(0, _liveDays.length - 1),
+        buildDayStats(
+          dayNumber: last.dayNumber,
+          date: last.date,
+          dayPoints: dayPoints,
+        ),
+      ];
+      _lastLiveDayStatsAt = now;
+    } else {
+      _liveDays = [
+        ..._liveDays.sublist(0, _liveDays.length - 1),
+        DayStats(
+          dayNumber: last.dayNumber,
+          date: last.date,
+          points: dayPoints,
+          color: last.color,
+          distanceKm: last.distanceKm,
+          elevationGainM: last.elevationGainM,
+          elevationLossM: last.elevationLossM,
+          maxElevation: last.maxElevation,
+          minElevation: last.minElevation,
+          ridingDuration: last.ridingDuration,
+          restDuration: last.restDuration,
+          countries: last.countries,
+        ),
+      ];
+    }
+  }
+
+  List<DayStats> get _liveVisibleDays {
+    final filter = _liveVisibleDayNumbers;
+    if (filter == null) return _liveDays;
+    return [for (final d in _liveDays) if (filter.contains(d.dayNumber)) d];
+  }
+
+  List<Polyline> _buildLiveTrackPolylines(List<TrackPoint> points) {
+    _syncLiveDays(points);
+    // Single-day, or multi-day still in “one red line” mode.
+    if (_liveDays.length < 2 || !_liveDayBreakdownMode) {
+      final display = _ensureLiveDisplayLine();
+      if (display.length < 2) return const [];
+      return [
+        Polyline(
+          points: display,
+          strokeWidth: 4,
+          color: const Color(0xFFE53935),
+        ),
+      ];
+    }
+
+    // Rebuild day-colored polylines only when the visible set / sizes change,
+    // and at most every few seconds while the current day is still growing.
+    var stamp = Object.hash(
+      _liveVisibleDayNumbers?.length ?? -1,
+      _liveDays.length,
+    );
+    for (final d in _liveVisibleDays) {
+      stamp = Object.hash(stamp, d.dayNumber, d.points.length);
+    }
+    final now = DateTime.now();
+    final canReuse = _liveBreakdownPolys.isNotEmpty &&
+        _liveBreakdownPolysStamp == stamp;
+    final recentlyBuilt = _lastLiveBreakdownBuildAt != null &&
+        now.difference(_lastLiveBreakdownBuildAt!) <
+            const Duration(seconds: 4);
+    if (canReuse) return _liveBreakdownPolys;
+    if (recentlyBuilt &&
+        _liveBreakdownPolys.isNotEmpty &&
+        _liveVisibleDayNumbers != null) {
+      // Same filter, day still appending — keep last geometry briefly.
+      return _liveBreakdownPolys;
+    }
+    _liveBreakdownPolys = buildTrackPolylines(
+      points: points,
+      days: _liveDays,
+      visibleDayNumbers: _liveVisibleDayNumbers,
+    );
+    _liveBreakdownPolysStamp = stamp;
+    _lastLiveBreakdownBuildAt = now;
+    return _liveBreakdownPolys;
+  }
+
+  void _fitToLiveDay(DayStats day) {
+    final raw = [for (final p in day.points) p.latLng];
+    if (raw.isEmpty) return;
+    final pts = latLngsForMapDisplay(raw);
+    if (pts.isEmpty) return;
+    if (pts.length < 2) {
+      _mapController.move(pts.first, 14);
+      return;
+    }
+    fitMapToBounds(
+      _mapController,
+      bounds: LatLngBounds.fromPoints(pts),
+    );
+  }
+
+  void _openLiveDayDetail(DayStats day, {LatLng? noteAt}) {
+    _syncLiveDays(_recorder.points, forceStats: true);
+    final previousFilter = _liveVisibleDayNumbers;
+    var keepFocus = false;
+    final advanced = context.read<AdvancedModeController>().enabled;
+    showDayDetailSheet(
+      context: context,
+      day: day,
+      days: _liveDays,
+      startAtFirstDay: false,
+      onExportDay: advanced ? _exportLiveDay : null,
+      onReviseDay: advanced ? _reviseLiveDay : null,
+      onAddNote: noteAt == null
+          ? null
+          : () => unawaited(_addAnnotationAt(noteAt)),
+      onDayChanged: (d) {
+        setState(() => _liveVisibleDayNumbers = {d.dayNumber});
+        _fitToLiveDay(d);
+      },
+      onShowOnlyThisDay: (d) {
+        keepFocus = true;
+        setState(() => _liveVisibleDayNumbers = {d.dayNumber});
+        _fitToLiveDay(d);
+      },
+      onShowAllDays: previousFilter == null
+          ? null
+          : () {
+              keepFocus = true;
+              setState(() => _liveVisibleDayNumbers = null);
+            },
+    ).whenComplete(() {
+      if (!mounted || keepFocus) return;
+      setState(() => _liveVisibleDayNumbers = previousFilter);
+    });
+  }
+
+  /// Export one live calendar day: destination → format → RideAtlas_yyyy-MM-dd.
+  Future<void> _exportLiveDay(DayStats day) async {
+    final recorder = context.read<GpsRecorder>();
+    final l10n = AppLocalizations.of(context)!;
+    if (recorder.isIdle) return;
+    final waypoints = [
+      for (final a in _sessionAnnotations)
+        if (a.hasNote || a.hasPhoto)
+          Waypoint(
+            latLng: a.latLng,
+            name: a.hasNote
+                ? a.note!.trim()
+                : l10n.recordingPhotoWaypointName,
+            description: a.hasPhoto && a.hasNote
+                ? l10n.recordingPhotoWaypointName
+                : null,
+          ),
+    ];
+    await exportSingleCalendarDay(
+      context: context,
+      routeName: _defaultRecordingName(l10n),
+      points: recorder.points,
+      waypoints: waypoints,
+      day: day.date,
+    );
+  }
+
+  /// Replace one calendar day in the live session with a picked GPX/KML.
+  Future<bool> _reviseLiveDay(DayStats day) async {
+    final recorder = context.read<GpsRecorder>();
+    final l10n = AppLocalizations.of(context)!;
+    if (recorder.isIdle) return false;
+
+    final picked = await pickTrackFiles();
+    if (picked == null || picked.files.isEmpty || !mounted) return false;
+    final file = picked.files.single;
+    if (!isSupportedTrackFileName(file.name)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.unsupportedTrackFileType)),
+      );
+      return false;
+    }
+
+    late final List<TrackPoint> incoming;
+    final readBusy = await showBusyProgress(
+      context,
+      message: l10n.busyReadingFileNamed(file.name),
+    );
+    try {
+      final bytes = await readPickedTrackBytes(file);
+      if (bytes == null) {
+        await readBusy.close();
+        if (!mounted) return false;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.fileNotReadable)),
+        );
+        return false;
+      }
+      try {
+        final xml = decodeTrackBytes(bytes, fileName: file.name);
+        await Future<void>.delayed(Duration.zero);
+        incoming = parseTrackXml(xml).points;
+      } on FormatException catch (e) {
+        await readBusy.close();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(importFormatErrorMessage(l10n, e))),
+          );
+        }
+        return false;
+      } catch (e) {
+        await readBusy.close();
+        if (!mounted) return false;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.importFailedGeneric('$e'))),
+        );
+        return false;
+      }
+    } finally {
+      await readBusy.close();
+    }
+    if (!mounted) return false;
+
+    final preview = replaceSingleCalendarDay(
+      existing: recorder.points,
+      targetDay: day.date,
+      incoming: incoming,
+    );
+    if (preview.replacedDays.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.dayDetailReviseNoPoints)),
+      );
+      return false;
+    }
+
+    final dayLabel =
+        '${l10n.dayLabel(day.dayNumber)} · ${DateFormat('d MMMM yyyy, EEEE', Localizations.localeOf(context).languageCode).format(day.date)}';
+    final ok = await confirmDayReviseDialog(
+      context: context,
+      dayLabel: dayLabel,
+      fileName: file.name,
+    );
+    if (!ok || !mounted) return false;
+
+    try {
+      await runBusyProgress(
+        context: context,
+        message: l10n.busyWritingDay,
+        action: (_) async {
+          await recorder.installMergedPoints(preview.points);
+          if (!mounted) return;
+          _liveDaysPointCount = -1;
+          _syncLiveDays(recorder.points);
+          await context
+              .read<DailyDriveBackupController>()
+              .forgetBackedUpDays(preview.replacedDays);
+        },
+      );
+      if (!mounted) return true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            l10n.dayDetailReviseSuccessDetailed(dayLabel, incoming.length),
+          ),
+        ),
+      );
+      return true;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.importFailedGeneric('$e'))),
+        );
+      }
+      return false;
+    }
+  }
 
   void _toggleTrackLabel({
     required String id,
@@ -2390,6 +3379,55 @@ class _RecordScreenState extends State<RecordScreen>
         _labeledTrackPoint = point;
       }
     });
+  }
+
+  /// Nearest multi-day live segment under [tap], if any.
+  ///
+  /// Uses the shared live-line cache + parallel day numbers — never copies
+  /// every day's TrackPoint list on tap (that froze long multi-day rides).
+  ({DayStats day, LatLng point})? _hitLiveDayTrack(
+    LatLng tap, {
+    required List<DayStats> days,
+  }) {
+    if (days.isEmpty) return null;
+    _syncLiveLineCache(_recorder.points);
+    if (_liveLineCache.length < 2 ||
+        _liveLineDayNumbers.length != _liveLineCache.length) {
+      return null;
+    }
+    final index = findNearestTrackPointIndex(
+      tap: tap,
+      zoom: _mapController.camera.zoom,
+      points: _liveLineCache,
+    );
+    if (index == null) return null;
+    final dayNumber = _liveLineDayNumbers[index];
+    for (final d in days) {
+      if (d.dayNumber == dayNumber) {
+        return (day: d, point: _liveLineCache[index]);
+      }
+    }
+    return null;
+  }
+
+  void _applyTrackTapDayFilter() {
+    final day = _trackTapDay;
+    if (day == null) return;
+    setState(() {
+      _liveVisibleDayNumbers = {day.dayNumber};
+      _liveDayBreakdownMode = true;
+      _showLiveDayChips = true;
+      _liveBreakdownPolysStamp = -1;
+    });
+    _fitToLiveDay(day);
+  }
+
+  bool _tapNearTrackDayBadge(LatLng tap) {
+    final badge = _trackTapDayPoint;
+    if (badge == null || _trackTapDay == null) return false;
+    final zoom = _mapController.camera.zoom;
+    final thresholdM = 48.0 * (1 << max(0, (15 - zoom).round()));
+    return const Distance()(tap, badge) <= thresholdM;
   }
 
   /// Permanently deletes the tapped overlay route (not the live line) and
@@ -2434,10 +3472,83 @@ class _RecordScreenState extends State<RecordScreen>
   }
 
   /// Rough geographic hit-test: nearest polyline within ~35 m * 2^(15-zoom).
-  /// Tapping the live track while a session is active opens note/photo add.
+  /// Multi-day live: red line tap → expand day colors; day segment → detail.
+  /// Advanced: track tap parks a day badge at the hit; badge tap filters.
+  /// Single-day: live line opens note/photo add.
   void _onMapTap(TapPosition tapPosition, LatLng latlng) {
     final l10n = AppLocalizations.of(context)!;
-    final liveActive = !_recorder.isIdle && _liveLineCache.length >= 2;
+    _syncLiveDays(_recorder.points);
+    final multiDayLive =
+        !_recorder.isIdle && _liveDays.length >= 2 && _recorder.points.length >= 2;
+    final advanced = context.read<AdvancedModeController>().enabled;
+
+    if (multiDayLive && advanced) {
+      // Badge is drawn above the line; map onTap often wins the gesture, so
+      // treat a tap near the badge as “filter to that day”.
+      if (_tapNearTrackDayBadge(latlng)) {
+        _applyTrackTapDayFilter();
+        return;
+      }
+      final dayHit = _hitLiveDayTrack(latlng, days: _liveDays);
+      if (dayHit != null) {
+        setState(() {
+          // Park badge only — do not expand full day-colored breakdown
+          // (that rebuild was freezing 1000+ km rides on every GPS tick).
+          _trackTapDay = dayHit.day;
+          _trackTapDayPoint = dayHit.point;
+        });
+        return;
+      }
+      if (_trackTapDay != null ||
+          _liveDayBreakdownMode ||
+          _liveVisibleDayNumbers != null) {
+        setState(() {
+          _trackTapDay = null;
+          _trackTapDayPoint = null;
+          _liveDayBreakdownMode = false;
+          _showLiveDayChips = false;
+          _liveVisibleDayNumbers = null;
+          _liveBreakdownPolysStamp = -1;
+        });
+        return;
+      }
+      // Miss with nothing day-related open — fall through to overlay labels.
+    } else if (multiDayLive && !_liveDayBreakdownMode) {
+      _syncLiveLineCache(_recorder.points);
+      final hitRed = findNearestTrackHit(
+        tap: latlng,
+        zoom: _mapController.camera.zoom,
+        tracks: [
+          if (_liveLineCache.length >= 2)
+            (
+              id: _liveTrackLabelId,
+              name: l10n.recordingLiveTrackLabel,
+              points: _liveLineCache,
+            ),
+        ],
+      );
+      if (hitRed != null) {
+        setState(() => _liveDayBreakdownMode = true);
+        return;
+      }
+    } else if (multiDayLive && _liveDayBreakdownMode) {
+      final dayHit = _hitLiveDayTrack(latlng, days: _liveVisibleDays);
+      if (dayHit != null) {
+        _openLiveDayDetail(dayHit.day, noteAt: dayHit.point);
+        return;
+      }
+      // Empty map tap collapses back to the single red line.
+      setState(() {
+        _liveDayBreakdownMode = false;
+        _showLiveDayChips = false;
+        _liveVisibleDayNumbers = null;
+      });
+      return;
+    }
+
+    final liveActive = !_recorder.isIdle &&
+        (_liveDays.length < 2) &&
+        _liveLineCache.length >= 2;
     final hit = findNearestTrackHit(
       tap: latlng,
       zoom: _mapController.camera.zoom,
@@ -2690,15 +3801,43 @@ class _RecordScreenState extends State<RecordScreen>
         ListenableBuilder(
           listenable: Listenable.merge([recorder, _overlayPolylines]),
           builder: (context, _) {
-            _syncLiveLineCache(recorder.points);
+            final livePolys = _buildLiveTrackPolylines(recorder.points);
             return PolylineLayer(
+              simplificationTolerance: 0.4,
               polylines: [
                 ..._overlayPolylines.value,
-                if (_liveLineCache.length > 1)
-                  Polyline(
-                    points: _liveLineCache,
-                    strokeWidth: 4,
-                    color: const Color(0xFFE53935),
+                ...livePolys,
+              ],
+            );
+          },
+        ),
+        ListenableBuilder(
+          listenable: recorder,
+          builder: (context, _) {
+            _syncLiveDays(recorder.points);
+            if (_liveDays.length < 2 || !_liveDayBreakdownMode) {
+              return const SizedBox.shrink();
+            }
+            final labeled = [
+              for (final day in _liveVisibleDays)
+                if (day.points.isNotEmpty) day,
+            ];
+            final offsets = dayLabelStackOffsets(labeled);
+            return MarkerLayer(
+              markers: [
+                for (var i = 0; i < labeled.length; i++)
+                  Marker(
+                    point: dayLabelAnchor(labeled[i]),
+                    width: 108 + offsets[i].dx.abs() + 8,
+                    height: 28 + offsets[i].dy.abs() + 8,
+                    alignment: Alignment.center,
+                    child: Transform.translate(
+                      offset: offsets[i],
+                      child: DayMapLabel(
+                        day: labeled[i],
+                        onTap: () => _openLiveDayDetail(labeled[i]),
+                      ),
+                    ),
                   ),
               ],
             );
@@ -2912,10 +4051,57 @@ class _RecordScreenState extends State<RecordScreen>
               ),
             ],
           ),
+        if (_trackTapDay != null && _trackTapDayPoint != null)
+          MarkerLayer(
+            markers: [
+              Marker(
+                point: _trackTapDayPoint!,
+                width: 120,
+                height: 44,
+                alignment: Alignment.bottomCenter,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _applyTrackTapDayFilter,
+                  child: Material(
+                    elevation: 6,
+                    borderRadius: BorderRadius.circular(16),
+                    color: _trackTapDay!.color,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.calendar_today,
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              l10n.dayLabel(_trackTapDay!.dayNumber),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
 
-        RichAttributionWidget(
-          attributions: [TextSourceAttribution(style.attribution)],
-        ),
+        rideAtlasMapAttribution(context, style),
       ],
     );
   }
@@ -2970,7 +4156,12 @@ class _OverlayTrack {
   final Color color;
 }
 
-enum _OverlayMenuAction { pick, importFile }
+enum _OverlayMenuAction {
+  toggleDayChips,
+  pick,
+  importFile,
+  importIntoRecording,
+}
 
 /// One row of the map page's stacked duration/distance/altitude box - label
 /// on the left, value on the right, both on one line.
@@ -3360,4 +4551,27 @@ class _AnimatedNumberState extends State<_AnimatedNumber>
       builder: (context, _) => widget.builder(context, _animation.value),
     );
   }
+}
+
+/// Diagonal red slash across the speed pill (top-right → bottom-left).
+class _AutoPauseSlashPainter extends CustomPainter {
+  const _AutoPauseSlashPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xE6C62828)
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    // Top-right → bottom-left, inset so it stays inside the rounded pill.
+    canvas.drawLine(
+      Offset(size.width * 0.88, size.height * 0.18),
+      Offset(size.width * 0.12, size.height * 0.82),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

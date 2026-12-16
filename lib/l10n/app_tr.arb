@@ -53,7 +53,8 @@
   "@anomalyEditorPointSpeed": {"placeholders": {"kmh": {"type": "int"}}},
   "anomalyEditorSaved": "Değişiklikler kaydedildi.",
   "mapStyleTitle": "Harita türü",
-  "mapStyleVoyager": "Sokak",
+  "mapStyleVoyager": "Sokak (English)",
+  "mapStyleOsmLocal": "Sokak (yerel adlar)",
   "mapStylePositron": "Sade / Siyasi",
   "mapStyleDark": "Koyu",
   "mapStyleSatellite": "Uydu",
@@ -135,6 +136,71 @@
   "dayFilterTooltip": "Günleri filtrele",
   "dayFilterTitle": "Hangi günler gösterilsin?",
   "dayFilterShowAll": "Tüm günler",
+  "dayBreakdownShowTooltip": "Gün gün göster",
+  "dayBreakdownHideTooltip": "Tek kırmızı çizgiye dön",
+  "dayDetailSubtitle": "Bu güne ait mesafe ve detaylar",
+  "dayDetailShowOnlyThisDay": "Haritada yalnızca bu günü göster",
+  "dayDetailAddNote": "Bu noktaya not / fotoğraf ekle",
+  "dayDetailReviseTooltip": "Bu günü GPX/KML ile değiştir",
+  "dayDetailReviseButton": "Bu günü GPX ile revize et",
+  "dayDetailReviseTitle": "Bu gün revize edilsin mi?",
+  "dayDetailReviseOverwriteDayLabel": "Üzerine yazılacak gün",
+  "dayDetailReviseFromFileLabel": "Yüklenecek dosya",
+  "dayDetailReviseMessage": "{dayLabel} için mevcut iz silinir; seçtiğin dosya ({fileName}) yazılır.",
+  "@dayDetailReviseMessage": {
+    "placeholders": {
+      "dayLabel": {"type": "String"},
+      "fileName": {"type": "String"}
+    }
+  },
+  "dayDetailReviseWarning": "Bu günün mevcut kaydı silinir; yerine dosyadaki iz yazılır. Diğer günlere dokunulmaz.",
+  "dayDetailReviseConfirm": "Revize et",
+  "dayDetailReviseNoPoints": "Dosyada bu güne yerleştirilecek zaman damgalı nokta yok.",
+  "dayDetailReviseSuccess": "Gün revize edildi.",
+  "dayDetailStatsLayoutTitle": "Gün detay kartları",
+  "dayDetailStatsLayoutHint": "Uzun basıp sürükleyerek sırala. Anahtarla göster/gizle.",
+  "dayDetailStatsReorderHint": "Kartı uzun basıp başka kartın üzerine bırakarak yer değiştir.",
+  "dayDetailReviseSuccessDetailed": "{dayLabel} güncellendi ({points} nokta).",
+  "@dayDetailReviseSuccessDetailed": {
+    "placeholders": {
+      "dayLabel": {"type": "String"},
+      "points": {"type": "int"}
+    }
+  },
+  "busyReadingFile": "Dosya okunuyor…",
+  "busyReadingFileNamed": "Okunuyor: {fileName}",
+  "@busyReadingFileNamed": {"placeholders": {"fileName": {"type": "String"}}},
+  "busyReadingFilesProgress": "Dosya okunuyor ({current}/{total})…",
+  "@busyReadingFilesProgress": {
+    "placeholders": {
+      "current": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "busyWritingDay": "Gün kayda yazılıyor…",
+  "busySavingRoute": "Rota kaydediliyor…",
+  "busyMergingRecording": "Kayıta birleştiriliyor…",
+  "busyPreparingExport": "Dışa aktarma hazırlanıyor…",
+  "busyWritingExport": "Dosyalar yazılıyor…",
+  "busyWritingExportProgress": "Dosya yazılıyor ({current}/{total})…",
+  "@busyWritingExportProgress": {
+    "placeholders": {
+      "current": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "busyBackupDaysProgress": "Yedek yazılıyor ({current}/{total})…",
+  "@busyBackupDaysProgress": {
+    "placeholders": {
+      "current": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "dayDetailPreviousDay": "Önceki gün",
+  "dayDetailNextDay": "Sonraki gün",
+  "dayDetailTapMapFullscreen": "Büyük harita",
+  "recordingLiveDaysCount": "Kayıt {count} gün",
+  "@recordingLiveDaysCount": {"placeholders": {"count": {"type": "int"}}},
   "northUpTooltip": "Kuzeyi yukarı al",
   "fitRouteTooltip": "Tüm izi göster",
   "showStopsTooltip": "Molaları ve gecelemeleri göster",
@@ -156,6 +222,15 @@
   "showAllRoutesLabel": "Hepsi",
   "mergeRouteDialogTitle": "Birleştirilmiş rota adı",
   "mergedRouteSuffix": "(birleştirildi)",
+  "mergeSavedTitle": "Birleştirilmiş rota kaydedildi",
+  "mergeSavedExportPrompt": "\"{name}\" güncel rotalarınıza eklendi. Dosya olarak da dışa aktarmak ister misiniz?",
+  "@mergeSavedExportPrompt": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "mergeExportNow": "Dışa aktar",
+  "mergeExportLater": "Şimdi değil",
   "routesCountLabel": "{count} rota",
   "@routesCountLabel": {"placeholders": {"count": {"type": "int"}}},
   "recordRideTooltip": "GPS kaydı başlat",
@@ -194,6 +269,7 @@
   "photoAddFailedGeneric": "Fotoğraf eklenemedi: {error}",
   "@photoAddFailedGeneric": {"placeholders": {"error": {"type": "String"}}},
   "recordingBackgroundNoticeAndroid": "Kayıt, bildirim çubuğunda bir bildirimle birlikte uygulama küçültülse de arka planda devam eder.",
+  "recordingBackgroundNoticeIos": "Konum izni \"Her zaman\" olduğunda kayıt ekran kilitliyken de devam eder (üstte mavi konum göstergesi).",
   "updateAvailableMessage": "Yeni bir sürüm var ({version}).",
   "@updateAvailableMessage": {"placeholders": {"version": {"type": "String"}}},
   "updateAvailableTitle": "Güncelleme var",
@@ -202,6 +278,10 @@
   "updateDownloadProgress": "{percent} — RideAtlas.apk",
   "@updateDownloadProgress": {"placeholders": {"percent": {"type": "String"}}},
   "recordOverlayTooltip": "Kayıtlı rota göster",
+  "recordingRouteMenuTooltip": "Rota menüsü (gün şeridi, kayda ekle…)",
+  "recordingShowDayChipsMenuItem": "Gün şeridini göster",
+  "recordingHideDayChipsMenuItem": "Gün şeridini gizle",
+  "recordingToggleDayChipsTooltip": "Gün şeridini göster / gizle (uzun bas: kayıtlı rota)",
   "recordOverlayTitle": "Haritada gösterilecek rotalar",
   "recordOverlayShow": "Göster",
   "recordOverlayShowCount": "Göster ({count})",
@@ -220,6 +300,24 @@
   "recordOverlayHideAllMenuItem": "Tümünü gizle",
   "recordOverlaySelectMenuItem": "Rota seç...",
   "recordOverlayImportMenuItem": "İçe aktar...",
+  "recordImportIntoRecordingMenuItem": "Bu kayda ekle (eksik gün)...",
+  "recordImportIntoRecordingNeedActive": "Önce kaydı başlatın veya sürdürün, sonra eksik günleri içe aktarın.",
+  "recordImportIntoRecordingNoTimedPoints": "Dosyada zaman damgalı nokta yok — takvim gününe yerleştirilemez.",
+  "recordImportIntoRecordingTitle": "Bu kayda eklensin mi?",
+  "recordImportIntoRecordingMessage": "İçe aktarılan {dayCount} gün ({days}): o günlerdeki mevcut kayıt silinir, senin dosyan yazılır. Sonra kayda devam edebilirsiniz.\n\nOturumdaki diğer günler olduğu gibi kalır.",
+  "@recordImportIntoRecordingMessage": {
+    "placeholders": {
+      "dayCount": {"type": "int"},
+      "days": {"type": "String"}
+    }
+  },
+  "recordImportIntoRecordingConfirm": "Ekle",
+  "recordImportIntoRecordingSuccess": "{dayCount} gün bu kayda eklendi. Hazır olunca devam edin.",
+  "@recordImportIntoRecordingSuccess": {
+    "placeholders": {
+      "dayCount": {"type": "int"}
+    }
+  },
   "recenterTooltip": "Konumuma dön",
   "photoMediaTypeLabel": "Fotoğraf",
   "videoMediaTypeLabel": "Video",
@@ -248,6 +346,10 @@
   "openSettings": "Ayarları Aç",
   "satelliteCountTitle": "Uydu sayısını göster",
   "satelliteCountSubtitle": "Kayıt tuşunun ve kayıt ekranının yanında bağlı uydu sayısını göster",
+  "settingsInterfaceSection": "Arayüz",
+  "settingsInterfaceSubtitle": "Araç ikonu, istatistik ikonları, kayıt kartları",
+  "advancedModeTitle": "Gelişmiş",
+  "advancedModeSubtitle": "Gün bazlı içe/dışa aktarma, revize ve çizgiye dokununca gün rozeti",
   "vehicleIconTitle": "Araç ikonu",
   "vehicleIconClassic": "Klasik nokta",
   "vehicleIconMotorcycleCategory": "Motosiklet",
@@ -300,5 +402,43 @@
   "dailyDriveBackupPickFolderTitle": "Yedek klasörü",
   "dailyDriveBackupPickFolderSubtitle": "Günlük GPX dosyaları için bir Google Drive (veya başka) klasör seçin.",
   "dailyDriveBackupFolderSubtitle": "Tamamlanan her gün şuraya yazılıyor: {folder}",
-  "@dailyDriveBackupFolderSubtitle": {"placeholders": {"folder": {"type": "String"}}}
+  "@dailyDriveBackupFolderSubtitle": {"placeholders": {"folder": {"type": "String"}}},
+  "dailyDriveBackupErrorSubtitle": "Son yazma başarısız ({day}). Klasörü yeniden seçin veya eksik günleri şimdi yazın.",
+  "@dailyDriveBackupErrorSubtitle": {"placeholders": {"day": {"type": "String"}}},
+  "dailyDriveBackupCatchUpTitle": "Eksik günleri şimdi yaz",
+  "dailyDriveBackupCatchUpSubtitle": "Açık kayıttaki henüz yazılmamış günleri tek seferde klasöre aktarır (bugün dahil).",
+  "dailyDriveBackupCatchUpDone": "{count} gün yazıldı.",
+  "@dailyDriveBackupCatchUpDone": {"placeholders": {"count": {"type": "int"}}},
+  "dailyDriveBackupCatchUpNone": "Yazılacak eksik gün yok — hepsi zaten klasörde.",
+  "dailyDriveBackupCatchUpIdle": "Açık bir kayıt yok. Kayıtlı çok günlük rotadan Paylaş → günleri seçerek de tüm günleri bir defada çıkarabilirsiniz.",
+  "dailyDriveBackupCatchUpFailed": "{written} gün yazıldı, {failed} gün başarısız. Klasör iznini kontrol edin.",
+  "@dailyDriveBackupCatchUpFailed": {"placeholders": {"written": {"type": "int"}, "failed": {"type": "int"}}},
+  "dayExportFromDailyHint": "İstediğiniz günü çıkarmak için o günün satırındaki paylaş simgesine dokunun.",
+  "dayExportThisDayTooltip": "Bu günü dışa aktar",
+  "dayExportMenuItem": "Günleri dışa aktar",
+  "dayExportTitle": "Bu rota {count} günlük",
+  "@dayExportTitle": {"placeholders": {"count": {"type": "int"}}},
+  "dayExportSubtitle": "Tüm rotayı tek dosya olarak veya seçtiğiniz günleri ayrı ayrı dışa aktarabilirsiniz.",
+  "dayExportFullRoute": "Tüm rota (tek dosya)",
+  "dayExportFullRouteHint": "Bütün günler birleşik tek dosyada.",
+  "dayExportSelectedDays": "Seçili günler (her gün ayrı dosya)",
+  "dayExportSelectedDaysHint": "İstediğiniz günleri işaretleyin — örneğin yalnızca 1. gün.",
+  "dayExportDestinationTitle": "Nereye kaydedilsin?",
+  "dayExportDestinationFolder": "Klasöre kaydet",
+  "dayExportDestinationFolderHint": "Google Drive veya telefon klasörü seçersiniz; dosyalar oraya yazılır.",
+  "dayExportDestinationShare": "Paylaşım menüsü",
+  "dayExportDestinationShareHint": "Drive, Dosyalar, e-posta veya başka bir uygulamaya gönderin.",
+  "dayExportContinue": "Devam",
+  "dayExportFailed": "Dışa aktarma tamamlanamadı veya iptal edildi.",
+  "dayExportSavedToFolder": "Dosyalar kaydedildi: {folder}",
+  "@dayExportSavedToFolder": {"placeholders": {"folder": {"type": "String"}}},
+  "recordingExternalSaveTitle": "Nereye kaydedilsin?",
+  "recordingExternalSaveMessage": "Rota uygulamaya kaydedildi. Ayrıca klasöre yazmak veya paylaşım menüsünden göndermek ister misiniz?",
+  "recordingExternalSaveMultiDayMessage": "Rota uygulamaya kaydedildi ({count} gün). Ayrıca klasöre yazmak veya paylaşmak ister misiniz? Klasör seçince hangi günlerin dosya olacağını da seçebilirsiniz.",
+  "@recordingExternalSaveMultiDayMessage": {"placeholders": {"count": {"type": "int"}}},
+  "recordingExternalSaveAppOnly": "Sadece uygulamada kalsın",
+  "recordingExportDaysTooltip": "Günleri dışa aktar",
+  "recordingExportDaysButton": "Günleri dışa aktar",
+  "recordingExportDaysNeedMulti": "Henüz birden fazla gün yok — gece yarısı geçince günler burada çıkar.",
+  "kmzMissingKml": "KMZ arşivinde KML dosyası bulunamadı."
 }

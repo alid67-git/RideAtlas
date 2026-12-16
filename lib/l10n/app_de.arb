@@ -45,7 +45,8 @@
   "@anomalyEditorPointSpeed": {"placeholders": {"kmh": {"type": "int"}}},
   "anomalyEditorSaved": "Änderungen gespeichert.",
   "mapStyleTitle": "Kartentyp",
-  "mapStyleVoyager": "Straße",
+  "mapStyleVoyager": "Straße (English)",
+  "mapStyleOsmLocal": "Straße (lokale Namen)",
   "mapStylePositron": "Einfach / Politisch",
   "mapStyleDark": "Dunkel",
   "mapStyleSatellite": "Satellit",
@@ -120,6 +121,71 @@
   "dayFilterTooltip": "Tage filtern",
   "dayFilterTitle": "Welche Tage anzeigen?",
   "dayFilterShowAll": "Alle Tage",
+  "dayBreakdownShowTooltip": "Tag für Tag anzeigen",
+  "dayBreakdownHideTooltip": "Zurück zur roten Linie",
+  "dayDetailSubtitle": "Distanz und Details für diesen Tag",
+  "dayDetailShowOnlyThisDay": "Nur diesen Tag auf der Karte zeigen",
+  "dayDetailAddNote": "Notiz / Foto an diesem Punkt",
+  "dayDetailReviseTooltip": "Diesen Tag mit GPX/KML ersetzen",
+  "dayDetailReviseButton": "Tag per GPX revidieren",
+  "dayDetailReviseTitle": "Diesen Tag revidieren?",
+  "dayDetailReviseOverwriteDayLabel": "Zu überschreibender Tag",
+  "dayDetailReviseFromFileLabel": "Zu ladende Datei",
+  "dayDetailReviseMessage": "Vorhandene Spur für {dayLabel} wird gelöscht und durch {fileName} ersetzt.",
+  "@dayDetailReviseMessage": {
+    "placeholders": {
+      "dayLabel": {"type": "String"},
+      "fileName": {"type": "String"}
+    }
+  },
+  "dayDetailReviseWarning": "Die aktuelle Spur dieses Tages wird gelöscht; die Spur aus der Datei wird geschrieben. Andere Tage bleiben unverändert.",
+  "dayDetailReviseConfirm": "Revidieren",
+  "dayDetailReviseNoPoints": "Die Datei hat keine zeitgestempelten Punkte für diesen Tag.",
+  "dayDetailReviseSuccess": "Tag revidiert.",
+  "dayDetailStatsLayoutTitle": "Tagesdetail-Karten",
+  "dayDetailStatsLayoutHint": "Zum Sortieren lange drücken und ziehen. Schalter zum Ein-/Ausblenden.",
+  "dayDetailStatsReorderHint": "Karte lange drücken und auf eine andere legen zum Tauschen.",
+  "dayDetailReviseSuccessDetailed": "{dayLabel} aktualisiert ({points} Punkte).",
+  "@dayDetailReviseSuccessDetailed": {
+    "placeholders": {
+      "dayLabel": {"type": "String"},
+      "points": {"type": "int"}
+    }
+  },
+  "busyReadingFile": "Datei wird gelesen…",
+  "busyReadingFileNamed": "Lesen: {fileName}",
+  "@busyReadingFileNamed": {"placeholders": {"fileName": {"type": "String"}}},
+  "busyReadingFilesProgress": "Datei wird gelesen ({current}/{total})…",
+  "@busyReadingFilesProgress": {
+    "placeholders": {
+      "current": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "busyWritingDay": "Tag wird in die Aufzeichnung geschrieben…",
+  "busySavingRoute": "Route wird gespeichert…",
+  "busyMergingRecording": "Wird in die Aufzeichnung übernommen…",
+  "busyPreparingExport": "Export wird vorbereitet…",
+  "busyWritingExport": "Dateien werden geschrieben…",
+  "busyWritingExportProgress": "Datei wird geschrieben ({current}/{total})…",
+  "@busyWritingExportProgress": {
+    "placeholders": {
+      "current": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "busyBackupDaysProgress": "Backup wird geschrieben ({current}/{total})…",
+  "@busyBackupDaysProgress": {
+    "placeholders": {
+      "current": {"type": "int"},
+      "total": {"type": "int"}
+    }
+  },
+  "dayDetailPreviousDay": "Vorheriger Tag",
+  "dayDetailNextDay": "Nächster Tag",
+  "dayDetailTapMapFullscreen": "Große Karte",
+  "recordingLiveDaysCount": "Aufzeichnung · {count} Tage",
+  "@recordingLiveDaysCount": {"placeholders": {"count": {"type": "int"}}},
   "northUpTooltip": "Nach Norden ausrichten",
   "fitRouteTooltip": "Ganze Route einpassen",
   "showStopsTooltip": "Stopps und Übernachtungen anzeigen",
@@ -137,6 +203,15 @@
   "showAllRoutesLabel": "Alle",
   "mergeRouteDialogTitle": "Name der zusammengeführten Route",
   "mergedRouteSuffix": "(zusammengeführt)",
+  "mergeSavedTitle": "Zusammengeführte Route gespeichert",
+  "mergeSavedExportPrompt": "„{name}“ wurde zu deinen aktuellen Routen hinzugefügt. Auch als Datei exportieren?",
+  "@mergeSavedExportPrompt": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "mergeExportNow": "Exportieren",
+  "mergeExportLater": "Nicht jetzt",
   "routesCountLabel": "{count} Strecken",
   "recordRideTooltip": "GPS-Aufzeichnung starten",
   "startRecordingButton": "Aufzeichnung starten",
@@ -172,6 +247,7 @@
   "deletePhotoConfirm": "Möchten Sie dieses Foto wirklich löschen?",
   "photoAddFailedGeneric": "Foto konnte nicht hinzugefügt werden: {error}",
   "recordingBackgroundNoticeAndroid": "Die Aufzeichnung läuft mit einer Benachrichtigung auch im Hintergrund weiter, wenn Sie die App minimieren.",
+  "recordingBackgroundNoticeIos": "Mit Standort „Immer“ läuft die Aufzeichnung auch bei gesperrtem Bildschirm weiter (blauer Standortindikator oben).",
   "updateAvailableMessage": "Eine neue Version ist verfügbar ({version}).",
   "@updateAvailableMessage": {"placeholders": {"version": {"type": "String"}}},
   "updateAvailableTitle": "Update verfügbar",
@@ -180,6 +256,10 @@
   "updateDownloadProgress": "{percent} — RideAtlas.apk",
   "@updateDownloadProgress": {"placeholders": {"percent": {"type": "String"}}},
   "recordOverlayTooltip": "Gespeicherte Strecken zeigen",
+  "recordingRouteMenuTooltip": "Streckenmenü (Tagesleiste, in Aufzeichnung einfügen…)",
+  "recordingShowDayChipsMenuItem": "Tagesleiste anzeigen",
+  "recordingHideDayChipsMenuItem": "Tagesleiste ausblenden",
+  "recordingToggleDayChipsTooltip": "Tagesleiste ein-/ausblenden (lang: gespeicherte Strecke)",
   "recordOverlayTitle": "Auf der Karte anzuzeigende Strecken",
   "recordOverlayShow": "Anzeigen",
   "recordOverlayShowCount": "Anzeigen ({count})",
@@ -198,6 +278,24 @@
   "recordOverlayHideAllMenuItem": "Alle ausblenden",
   "recordOverlaySelectMenuItem": "Strecke auswählen...",
   "recordOverlayImportMenuItem": "Importieren...",
+  "recordImportIntoRecordingMenuItem": "In diese Aufzeichnung einfügen...",
+  "recordImportIntoRecordingNeedActive": "Starten oder fortsetzen Sie zuerst eine Aufzeichnung, dann fehlende Tage importieren.",
+  "recordImportIntoRecordingNoTimedPoints": "Die Datei hat keine zeitgestempelten Punkte — keine Kalendertage zuordenbar.",
+  "recordImportIntoRecordingTitle": "In diese Aufzeichnung einfügen?",
+  "recordImportIntoRecordingMessage": "Für {dayCount} Tag(e) ({days}): vorhandene Punkte an diesen Tagen werden gelöscht und durch Ihre Datei ersetzt. Danach können Sie weiter aufzeichnen.\n\nAndere Tage dieser Sitzung bleiben unverändert.",
+  "@recordImportIntoRecordingMessage": {
+    "placeholders": {
+      "dayCount": {"type": "int"},
+      "days": {"type": "String"}
+    }
+  },
+  "recordImportIntoRecordingConfirm": "Einfügen",
+  "recordImportIntoRecordingSuccess": "{dayCount} Tag(e) eingefügt. Fortsetzen, wenn bereit.",
+  "@recordImportIntoRecordingSuccess": {
+    "placeholders": {
+      "dayCount": {"type": "int"}
+    }
+  },
   "recenterTooltip": "Zu meinem Standort",
   "photoMediaTypeLabel": "Foto",
   "videoMediaTypeLabel": "Video",
@@ -225,6 +323,10 @@
   "openSettings": "Einstellungen öffnen",
   "satelliteCountTitle": "Satellitenanzahl anzeigen",
   "satelliteCountSubtitle": "Anzahl der verbundenen Satelliten neben der Aufnahmetaste und auf dem Aufnahmebildschirm anzeigen",
+  "settingsInterfaceSection": "Oberfläche",
+  "settingsInterfaceSubtitle": "Fahrzeugsymbol, Statistiksymbole, Aufnahmekarten",
+  "advancedModeTitle": "Erweitert",
+  "advancedModeSubtitle": "Tages-Import/Export/Revise und Tippen auf die Spur für Tagesbadge",
   "vehicleIconTitle": "Fahrzeugsymbol",
   "vehicleIconClassic": "Klassischer Punkt",
   "vehicleIconMotorcycleCategory": "Motorrad",
@@ -275,5 +377,43 @@
   "dailyDriveBackupPickFolderTitle": "Backup-Ordner",
   "dailyDriveBackupPickFolderSubtitle": "Wählen Sie einen Google-Drive- (oder anderen) Ordner für tägliche GPX-Dateien.",
   "dailyDriveBackupFolderSubtitle": "Jeder abgeschlossene Tag wird gespeichert in: {folder}",
-  "@dailyDriveBackupFolderSubtitle": {"placeholders": {"folder": {"type": "String"}}}
+  "@dailyDriveBackupFolderSubtitle": {"placeholders": {"folder": {"type": "String"}}},
+  "dailyDriveBackupErrorSubtitle": "Letztes Schreiben fehlgeschlagen ({day}). Ordner erneut wählen oder fehlende Tage jetzt schreiben.",
+  "@dailyDriveBackupErrorSubtitle": {"placeholders": {"day": {"type": "String"}}},
+  "dailyDriveBackupCatchUpTitle": "Fehlende Tage jetzt schreiben",
+  "dailyDriveBackupCatchUpSubtitle": "Schreibt alle noch nicht gesicherten Tage der offenen Aufzeichnung in einem Durchgang in den Ordner (heute inklusive).",
+  "dailyDriveBackupCatchUpDone": "{count} Tag(e) geschrieben.",
+  "@dailyDriveBackupCatchUpDone": {"placeholders": {"count": {"type": "int"}}},
+  "dailyDriveBackupCatchUpNone": "Keine fehlenden Tage — alles schon im Ordner.",
+  "dailyDriveBackupCatchUpIdle": "Keine offene Aufzeichnung. Bei einer gespeicherten Mehrtagesroute: Teilen → Tage wählen, um alle auf einmal zu exportieren.",
+  "dailyDriveBackupCatchUpFailed": "{written} Tag(e) geschrieben, {failed} fehlgeschlagen. Ordnerberechtigung prüfen.",
+  "@dailyDriveBackupCatchUpFailed": {"placeholders": {"written": {"type": "int"}, "failed": {"type": "int"}}},
+  "dayExportFromDailyHint": "Um einen bestimmten Tag zu exportieren, tippen Sie auf das Teilen-Symbol in dieser Zeile.",
+  "dayExportThisDayTooltip": "Diesen Tag exportieren",
+  "dayExportMenuItem": "Tage exportieren",
+  "dayExportTitle": "Diese Route umfasst {count} Tage",
+  "@dayExportTitle": {"placeholders": {"count": {"type": "int"}}},
+  "dayExportSubtitle": "Exportieren Sie die ganze Tour als eine Datei oder nur die gewählten Kalendertage (jeder Tag eine eigene Datei).",
+  "dayExportFullRoute": "Gesamte Route (eine Datei)",
+  "dayExportFullRouteHint": "Alle Tage in einer Datei zusammengefasst.",
+  "dayExportSelectedDays": "Ausgewählte Tage (je eine Datei)",
+  "dayExportSelectedDaysHint": "Tage ankreuzen — z. B. nur Tag 1.",
+  "dayExportDestinationTitle": "Wohin speichern?",
+  "dayExportDestinationFolder": "In Ordner speichern",
+  "dayExportDestinationFolderHint": "Google Drive oder einen Telefonordner wählen; Dateien werden dorthin geschrieben.",
+  "dayExportDestinationShare": "Teilen-Menü",
+  "dayExportDestinationShareHint": "An Drive, Dateien, E-Mail oder eine andere App senden.",
+  "dayExportContinue": "Weiter",
+  "dayExportFailed": "Export abgebrochen oder fehlgeschlagen.",
+  "dayExportSavedToFolder": "Dateien gespeichert in: {folder}",
+  "@dayExportSavedToFolder": {"placeholders": {"folder": {"type": "String"}}},
+  "recordingExternalSaveTitle": "Wohin speichern?",
+  "recordingExternalSaveMessage": "Die Route ist in der App gespeichert. Zusätzlich in einen Ordner schreiben oder über das Teilen-Menü senden?",
+  "recordingExternalSaveMultiDayMessage": "Die Route ist in der App gespeichert ({count} Tage). Zusätzlich Ordner oder Teilen? Bei Ordner können Sie auch wählen, welche Tage eigene Dateien werden.",
+  "@recordingExternalSaveMultiDayMessage": {"placeholders": {"count": {"type": "int"}}},
+  "recordingExternalSaveAppOnly": "Nur in der App behalten",
+  "recordingExportDaysTooltip": "Tage exportieren",
+  "recordingExportDaysButton": "Tage exportieren",
+  "recordingExportDaysNeedMulti": "Noch kein Mehrtagesritt — nach Mitternacht erscheinen die Tage hier.",
+  "kmzMissingKml": "In diesem KMZ-Archiv wurde keine KML-Datei gefunden."
 }
