@@ -35,7 +35,12 @@ workflows:
       - name: Add certificates to keychain
         script: keychain add-certificates
       - name: Set up code signing on Xcode project
-        script: xcode-project use-profiles
+        script: |
+          # DayAtlas: internal TestFlight only. The developer Apple ID
+          # sees the build in the TestFlight app. No external beta review
+          # and no invite email.
+          xcode-project use-profiles \
+            --custom-export-options='{"testFlightInternalTestingOnly": true}'
       - name: Get Flutter packages
         script: |
           flutter pub get
@@ -72,10 +77,12 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: true
-        # Internal only. Encryption is declared in Info.plist
-        # (ITSAppUsesNonExemptEncryption=false) so the build is not stuck
-        # on Missing Compliance.
+        # Do not POST betaAppReviewSubmissions. That call is external beta
+        # review and returns 422 ("try again later") on this account, which
+        # fails the workflow after a good upload. Internal TestFlight does
+        # not need it. Encryption is declared in Info.plist
+        # (ITSAppUsesNonExemptEncryption=false).
+        submit_to_testflight: false
         submit_to_app_store: false
 
   # TestFlight daveti gelmiyorsa: Ad Hoc IPA + Safari OTA (DayAtlas ile aynı).
