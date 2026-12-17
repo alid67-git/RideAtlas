@@ -26,6 +26,18 @@ class ChangelogEntry {
 
 const kChangelog = <ChangelogEntry>[
   ChangelogEntry(
+    version: 'v1.4.181 beta',
+    date: '2026-12-17',
+    noteTr:
+        'TestFlight yüklemesi: App Store Connect “bu numara kullanıldı” '
+        'diye reddediyordu. iOS build numarası artık her derlemede zaman '
+        'damgası; aynı sürüm tekrar yüklenebilir.',
+    noteEn:
+        'TestFlight upload: App Store Connect was rejecting the build as '
+        'already used. The iOS build number is now a timestamp, so the same '
+        'version can be uploaded again.',
+  ),
+  ChangelogEntry(
     version: 'v1.4.180 beta',
     date: '2026-12-16',
     noteTr:

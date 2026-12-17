@@ -53,10 +53,15 @@ workflows:
           # macOS grep has no -P; use sed (BSD-compatible).
           LABEL=$(sed -n "s/.*kAppBuildLabel = '\\([^']*\\)'.*/\\1/p" lib/build_info.dart | head -1)
           VERSION=$(echo "$LABEL" | sed -E 's/^v//; s/[[:space:]].*$//')
-          # DayAtlas deseni: ASC'teki son build + 1 (aynı numara reddedilir).
-          LATEST=$(app-store-connect get-latest-build-number "$BUNDLE_ID" || echo 0)
-          BUILD=$((LATEST + 1))
-          echo "Stamped iOS version $VERSION ($BUILD) from $LABEL (ASC latest=$LATEST)"
+          # Apple rejects a CFBundleVersion it has already accepted ("already
+          # been used"). A unix timestamp is unique per run and always higher
+          # than the earlier 1 / 180 uploads.
+          BUILD=$(date +%s)
+          echo "Stamped iOS version $VERSION ($BUILD) from $LABEL"
+          if [ -f ios/Flutter/Generated.xcconfig ]; then
+            sed -i '' "s/^FLUTTER_BUILD_NAME=.*/FLUTTER_BUILD_NAME=$VERSION/" ios/Flutter/Generated.xcconfig
+            sed -i '' "s/^FLUTTER_BUILD_NUMBER=.*/FLUTTER_BUILD_NUMBER=$BUILD/" ios/Flutter/Generated.xcconfig
+          fi
           flutter build ipa --release \
             --build-name="$VERSION" \
             --build-number="$BUILD" \
@@ -187,8 +192,12 @@ workflows:
           # macOS grep has no -P; use sed (BSD-compatible).
           LABEL=$(sed -n "s/.*kAppBuildLabel = '\\([^']*\\)'.*/\\1/p" lib/build_info.dart | head -1)
           VERSION=$(echo "$LABEL" | sed -E 's/^v//; s/[[:space:]].*$//')
-          BUILD=$((1000 + ${BUILD_NUMBER:-0}))
+          BUILD=$(date +%s)
           echo "Ad Hoc stamp $VERSION ($BUILD) from $LABEL"
+          if [ -f ios/Flutter/Generated.xcconfig ]; then
+            sed -i '' "s/^FLUTTER_BUILD_NAME=.*/FLUTTER_BUILD_NAME=$VERSION/" ios/Flutter/Generated.xcconfig
+            sed -i '' "s/^FLUTTER_BUILD_NUMBER=.*/FLUTTER_BUILD_NUMBER=$BUILD/" ios/Flutter/Generated.xcconfig
+          fi
           flutter build ipa --release \
             --build-name="$VERSION" \
             --build-number="$BUILD" \
