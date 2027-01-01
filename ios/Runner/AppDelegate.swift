@@ -15,5 +15,9 @@ import UIKit
     // Native GPS buffer for screen-off recording — Android's
     // RecordingLocationService equivalent. Register once the messenger exists.
     RecordingNativeBridge.attach(messenger: engineBridge.applicationRegistrar.messenger())
+    BackupFolderBridge.attach(
+      messenger: engineBridge.applicationRegistrar.messenger(),
+      presenter: window?.rootViewController
+    )
   }
 }

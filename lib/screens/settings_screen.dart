@@ -299,6 +299,17 @@ class _CheckForUpdatesTileState extends State<_CheckForUpdatesTile> {
 class _DailyDriveBackupSettings extends StatelessWidget {
   const _DailyDriveBackupSettings();
 
+  Future<void> _catchUp(BuildContext context) async {
+    final backup = context.read<DailyDriveBackupController>();
+    final recorder = context.read<GpsRecorder>();
+    if (recorder.isIdle || recorder.points.isEmpty) return;
+    await backup.backupDaysPresent(
+      points: List.of(recorder.points),
+      includeToday: true,
+      rewriteExisting: true,
+    );
+  }
+
   Future<void> _pickFolderAndCatchUp(BuildContext context) async {
     final backup = context.read<DailyDriveBackupController>();
     final ok = await backup.pickFolder();
@@ -379,6 +390,46 @@ class _DailyDriveBackupSettings extends StatelessWidget {
             onTap: backup.isBusy ? null : () => _pickFolderAndCatchUp(context),
           ),
         ],
+        SwitchListTile(
+          secondary: const Icon(Icons.cloud_outlined),
+          title: Text(l10n.dailyICloudBackupTitle),
+          subtitle: Text(
+            backup.icloudFolderName == null || backup.icloudFolderName!.isEmpty
+                ? l10n.dailyICloudBackupPickSubtitle
+                : backup.icloudFolderName!,
+          ),
+          value: backup.icloudEnabled,
+          onChanged: backup.isLoading
+              ? null
+              : (value) async {
+                  await backup.setICloudEnabled(value);
+                  if (value &&
+                      (backup.icloudFolderName == null ||
+                          backup.icloudFolderName!.isEmpty) &&
+                      context.mounted) {
+                    final ok = await backup.pickFolder(destination: 'icloud');
+                    if (ok && context.mounted) {
+                      await _catchUp(context);
+                    }
+                  }
+                },
+        ),
+        if (backup.icloudEnabled)
+          ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: Text(l10n.dailyICloudBackupPickTitle),
+            subtitle: Text(
+              backup.icloudFolderName == null || backup.icloudFolderName!.isEmpty
+                  ? l10n.dailyICloudBackupPickSubtitle
+                  : backup.icloudFolderName!,
+            ),
+            onTap: backup.isBusy
+                ? null
+                : () async {
+                    final ok = await backup.pickFolder(destination: 'icloud');
+                    if (ok && context.mounted) await _catchUp(context);
+                  },
+          ),
       ],
     );
   }

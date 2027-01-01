@@ -26,6 +26,18 @@ class ChangelogEntry {
 
 const kChangelog = <ChangelogEntry>[
   ChangelogEntry(
+    version: 'v1.4.182 beta',
+    date: '2027-01-01',
+    noteTr:
+        'Günlük yedek artık iCloud Drive, Google Drive veya ikisine birden '
+        'yazılabilir. iPhone’da yedek klasörü Dosyalar’dan seçilir; Android’de '
+        'klasör seçici iCloud Drive ve Google Drive klasörlerini gösterir.',
+    noteEn:
+        'Daily backup can write to iCloud Drive, Google Drive, or both. '
+        'On iPhone the folder is chosen in Files; on Android the folder picker '
+        'lists iCloud Drive and Google Drive folders.',
+  ),
+  ChangelogEntry(
     version: 'v1.4.181 beta',
     date: '2026-12-17',
     noteTr:

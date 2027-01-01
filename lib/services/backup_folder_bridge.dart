@@ -8,8 +8,9 @@ class BackupFolderBridge {
 
   static const _channel = MethodChannel('com.rideatlas.app/backup_folder');
 
-  static final bool isSupported =
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  static final bool isSupported = !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   /// Opens the system folder picker. Returns a map with `uri` + `name`, or
   /// null if the rider cancelled.
