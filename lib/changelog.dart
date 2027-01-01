@@ -20,6 +20,27 @@ class ChangelogEntry {
 
 const kChangelog = <ChangelogEntry>[
   ChangelogEntry(
+    version: 'v1.4.52 beta',
+    date: '2026-08-16',
+    note:
+        'iPhone tarafına iCloud Yedekleme eklendi. Ayarlar > iCloud '
+        'Yedekleme açıkken, rotalarınız (sadece GPX + istatistikler - '
+        'fotoğraf/video dahil değil) iCloud\'a otomatik olarak '
+        'yedekleniyor; bir önceki kayıt bitişinde ve uygulama her '
+        'açıldığında sessizce senkronize oluyor, isterseniz "Şimdi '
+        'senkronize et" ile elle de tetikleyebilirsiniz. Aynı iCloud '
+        'hesabına bağlı iki iPhone'
+        ' aynı sürüşü kaydederse (başlangıç zamanı ve konumu örtüşüyorsa), '
+        'hangisi daha uzun/detaylıysa iCloud\'da sadece o tutuluyor - '
+        'hiçbir cihazın kendi yerel rota listesine dokunulmuyor, sadece '
+        'iCloud\'daki yedek tekilleştiriliyor. Bu özellik Android\'i '
+        'etkilemiyor. Not: gerçekten çalışması için Apple Developer '
+        'hesabınızda "com.rideatlas.rideatlas" App ID\'sinde iCloud '
+        'özelliğinin açık ve "iCloud.com.rideatlas.rideatlas" '
+        'container\'ının tanımlı olması gerekiyor (bir kerelik kurulum, '
+        'Sideloadly ile kurulumdan önce).',
+  ),
+  ChangelogEntry(
     version: 'v1.4.51 beta',
     date: '2026-08-15',
     note:

@@ -5,11 +5,14 @@ import 'package:hive/hive.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/gpx_route.dart';
+import '../services/cloud_backup_service.dart';
 import '../services/gpx_parser.dart';
+import '../services/route_dedup.dart';
 import '../services/track_io.dart';
 
 const _boxName = 'rideatlas_routes';
 const _indexKey = 'index';
+const _cloudHandledIdsKey = 'cloud_handled_ids';
 const _uuid = Uuid();
 
 String _contentKey(String id) => 'content_$id';
@@ -148,5 +151,103 @@ class RouteRepository extends ChangeNotifier {
       _indexKey,
       jsonEncode(_routes.map((r) => r.toJson()).toList()),
     );
+  }
+
+  /// Backs up local routes to iCloud and pulls down any this device doesn't
+  /// have yet (iOS only, no-op elsewhere) - see CloudBackupService. Safe to
+  /// call opportunistically (app start, right after saving a new recording):
+  /// every step is wrapped so a network hiccup or iCloud being signed out
+  /// just leaves things as they were, never surfaces an error to the caller.
+  ///
+  /// An id is only ever uploaded or downloaded automatically once - tracked
+  /// in [_cloudHandledIdsKey] - so a route this device already decided not
+  /// to keep a cloud copy of (it lost a same-ride comparison below) doesn't
+  /// get silently re-uploaded on the next sync, and a route just pulled down
+  /// from iCloud doesn't get immediately "uploaded" back as if it were new.
+  Future<void> syncWithCloud() async {
+    if (!CloudBackupService.isSupported) return;
+    try {
+      if (!await CloudBackupService.isAvailable()) return;
+
+      final box = await _openBox();
+      final handled = await _loadCloudHandledIds(box);
+
+      final remote = await CloudBackupService.listRemoteRoutes();
+      final inCloud = {for (final r in remote) r.id: r};
+
+      for (final local in List<GpxRoute>.from(_routes)) {
+        if (handled.contains(local.id) || inCloud.containsKey(local.id)) {
+          continue;
+        }
+        try {
+          final xml = await readTrackContent(local);
+          await CloudBackupService.uploadRoute(local, xml);
+          inCloud[local.id] = local;
+          handled.add(local.id);
+        } catch (_) {}
+      }
+
+      final localIds = _routes.map((r) => r.id).toSet();
+      for (final remoteRoute in remote) {
+        if (localIds.contains(remoteRoute.id) ||
+            handled.contains(remoteRoute.id)) {
+          continue;
+        }
+        try {
+          final xml = await CloudBackupService.downloadGpx(remoteRoute.id);
+          await _importFromCloud(remoteRoute, xml);
+          handled.add(remoteRoute.id);
+        } catch (_) {}
+      }
+
+      // Same-ride reconciliation: for every pair of cloud-backed routes that
+      // look like the same real ride (see isSameRide), keep only the better
+      // one's cloud copy. Neither device's own local library is touched -
+      // only what's stored in iCloud.
+      final cloudRouteIds = inCloud.keys.toList();
+      for (var i = 0; i < cloudRouteIds.length; i++) {
+        final aId = cloudRouteIds[i];
+        final a = inCloud[aId];
+        if (a == null) continue;
+        for (var j = i + 1; j < cloudRouteIds.length; j++) {
+          final bId = cloudRouteIds[j];
+          final b = inCloud[bId];
+          if (b == null) continue;
+          if (!isSameRide(a, b)) continue;
+          final better = pickBetterRide(a, b);
+          final loserId = better.id == a.id ? b.id : a.id;
+          try {
+            await CloudBackupService.deleteRoute(loserId);
+            inCloud.remove(loserId);
+          } catch (_) {}
+        }
+      }
+
+      await _persistCloudHandledIds(box, handled);
+    } catch (_) {
+      // iCloud unreachable, permission denied, etc. - try again next time.
+    }
+  }
+
+  /// Adds a route downloaded from iCloud to this device's own library,
+  /// trusting the metadata iCloud already has (computed by whichever device
+  /// originally recorded/uploaded it) rather than re-deriving it, so a
+  /// restore doesn't have to re-parse every point.
+  Future<void> _importFromCloud(GpxRoute metadata, String xml) async {
+    final box = await _openBox();
+    await box.put(_contentKey(metadata.id), xml);
+    _routes.add(metadata);
+    await _persistIndex(box);
+    notifyListeners();
+  }
+
+  Future<Set<String>> _loadCloudHandledIds(Box<String> box) async {
+    final raw = box.get(_cloudHandledIdsKey);
+    if (raw == null) return {};
+    return (jsonDecode(raw) as List<dynamic>).cast<String>().toSet();
+  }
+
+  Future<void> _persistCloudHandledIds(Box<String> box, Set<String> ids) async {
+    await box.put(_cloudHandledIdsKey, jsonEncode(ids.toList()));
   }
 }

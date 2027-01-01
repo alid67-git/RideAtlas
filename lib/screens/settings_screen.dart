@@ -1,14 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/gen/app_localizations.dart';
+import '../repositories/cloud_backup_settings_controller.dart';
 import '../repositories/locale_controller.dart';
+import '../repositories/route_repository.dart';
 import '../repositories/satellite_visibility_controller.dart';
 import '../repositories/stat_icon_settings_controller.dart';
 import '../repositories/vehicle_icon_controller.dart';
 import '../services/battery_optimization.dart';
+import '../services/cloud_backup_service.dart';
 import '../widgets/vehicle_marker.dart';
 import 'about_screen.dart';
 import 'help_screen.dart';
@@ -50,6 +55,7 @@ class SettingsScreen extends StatelessWidget {
     };
     final vehicleIcon = context.watch<VehicleIconController>().option;
     final satelliteController = context.watch<SatelliteVisibilityController>();
+    final cloudBackup = context.watch<CloudBackupSettingsController>();
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsTitle)),
@@ -84,6 +90,36 @@ class SettingsScreen extends StatelessWidget {
               value: satelliteController.visible,
               onChanged: satelliteController.setVisible,
             ),
+          ],
+          if (CloudBackupService.isSupported) ...[
+            const Divider(height: 1),
+            SwitchListTile(
+              secondary: const Icon(Icons.cloud_outlined),
+              title: Text(l10n.cloudBackupTitle),
+              subtitle: Text(l10n.cloudBackupSubtitle),
+              value: cloudBackup.enabled,
+              onChanged: (value) async {
+                final repo = context.read<RouteRepository>();
+                await cloudBackup.setEnabled(value);
+                if (value) {
+                  // Don't make the rider wait for a whole sync just to turn
+                  // the switch on - kick it off in the background instead.
+                  unawaited(repo.syncWithCloud());
+                }
+              },
+            ),
+            if (cloudBackup.enabled)
+              ListTile(
+                leading: const Icon(Icons.sync),
+                title: Text(l10n.cloudBackupSyncNowTitle),
+                onTap: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  await context.read<RouteRepository>().syncWithCloud();
+                  messenger.showSnackBar(
+                    SnackBar(content: Text(l10n.cloudBackupSyncDone)),
+                  );
+                },
+              ),
           ],
           const Divider(height: 1),
           ListTile(

@@ -20,6 +20,7 @@ class GpxRoute {
     required this.west,
     this.batteryStartPercent,
     this.batteryEndPercent,
+    this.startedAt,
   });
 
   final String id;
@@ -48,6 +49,13 @@ class GpxRoute {
   /// couldn't report a battery level.
   final int? batteryStartPercent;
   final int? batteryEndPercent;
+
+  /// The first GPS point's own timestamp - unlike [importedAt] (when this
+  /// device added the route to its library), this is when the ride itself
+  /// actually started, so it's stable across devices/reimports and is what
+  /// iCloud backup's duplicate-ride detection compares (see
+  /// route_dedup.dart). Null for tracks with no timestamped points.
+  final DateTime? startedAt;
 
   double get distanceKm => distanceMeters / 1000;
 
@@ -78,6 +86,7 @@ class GpxRoute {
       west: west,
       batteryStartPercent: batteryStartPercent,
       batteryEndPercent: batteryEndPercent,
+      startedAt: startedAt,
     );
   }
 
@@ -98,6 +107,7 @@ class GpxRoute {
     'west': west,
     'batteryStartPercent': batteryStartPercent,
     'batteryEndPercent': batteryEndPercent,
+    'startedAt': startedAt?.toIso8601String(),
   };
 
   factory GpxRoute.fromJson(Map<String, dynamic> json) {
@@ -118,6 +128,9 @@ class GpxRoute {
       west: (json['west'] as num).toDouble(),
       batteryStartPercent: json['batteryStartPercent'] as int?,
       batteryEndPercent: json['batteryEndPercent'] as int?,
+      startedAt: (json['startedAt'] as String?) != null
+          ? DateTime.parse(json['startedAt'] as String)
+          : null,
     );
   }
 }

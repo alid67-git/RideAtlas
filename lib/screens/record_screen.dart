@@ -13,12 +13,14 @@ import 'package:provider/provider.dart';
 import '../l10n/gen/app_localizations.dart';
 import '../models/base_map_style.dart';
 import '../models/gpx_route.dart';
+import '../repositories/cloud_backup_settings_controller.dart';
 import '../repositories/live_stats_layout_controller.dart';
 import '../repositories/photo_repository.dart';
 import '../repositories/route_repository.dart';
 import '../repositories/vehicle_icon_controller.dart';
 import '../services/battery_info.dart';
 import '../services/battery_optimization.dart';
+import '../services/cloud_backup_service.dart';
 import '../services/gallery_scan.dart';
 import '../services/gps_recorder.dart';
 import '../services/gpx_parser.dart';
@@ -568,6 +570,12 @@ class _RecordScreenState extends State<RecordScreen>
       batteryEndPercent: batteryEnd,
     );
     if (!mounted) return;
+    if (CloudBackupService.isSupported &&
+        context.read<CloudBackupSettingsController>().enabled) {
+      // Fire-and-forget - never makes the rider wait on iCloud just to save
+      // a ride; failures are swallowed inside syncWithCloud itself.
+      unawaited(repo.syncWithCloud());
+    }
     if (recordingStart != null) {
       await _offerGalleryMedia(route, recordingStart);
       if (!mounted) return;

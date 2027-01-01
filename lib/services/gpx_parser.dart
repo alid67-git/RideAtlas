@@ -125,9 +125,11 @@ GpxRoute buildRouteMetadata({
   }
 
   int? durationSeconds;
+  DateTime? startedAt;
   if (points.isNotEmpty) {
     final first = points.first.time;
     final last = points.last.time;
+    startedAt = first;
     if (first != null && last != null && last.isAfter(first)) {
       durationSeconds = last.difference(first).inSeconds;
     }
@@ -157,6 +159,7 @@ GpxRoute buildRouteMetadata({
     west: west,
     batteryStartPercent: batteryStartPercent,
     batteryEndPercent: batteryEndPercent,
+    startedAt: startedAt,
   );
 }
 

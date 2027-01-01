@@ -1,0 +1,69 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # Unsigned - no Apple signing certificate/provisioning profile is
+      # configured in this repo (that needs an enrolled Apple Developer
+      # account's credentials, which aren't stored here). The rider signs
+      # and installs this with their own Apple ID using Sideloadly, the
+      # same way they'd sideload with AltStore - not something a CI
+      # pipeline without their credentials can do.
+      - name: Build unsigned iOS app
+        run: flutter build ios --release --no-codesign
+
+      # Sideloadly (and similar sideloading tools) expect a .ipa, which is
+      # just Runner.app zipped inside a top-level "Payload" folder - there's
+      # no Apple tooling step that produces one without a real signing
+      # identity, so this assembles it by hand.
+      - name: Package IPA
+        run: |
+          mkdir -p build/ios/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
+          cd build/ios/ipa
+          zip -r RideAtlas.ipa Payload
+
+      - name: Extract version
+        id: version
+        run: |
+          VERSION=$(grep -oP "(?<=kAppBuildLabel = ')[^']+" lib/build_info.dart)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # Overwrites a single rolling "ios-latest" release on every push,
+      # mirroring build-android.yml's "android-latest" - one stable download
+      # link with the newest unsigned build, rather than a new release per
+      # push.
+      - name: Publish latest IPA
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-latest
+          name: "RideAtlas iOS (latest, unsigned) - ${{ steps.version.outputs.version }}"
+          body: |
+            Otomatik olarak main dalındaki en son koddan derlendi - İMZASIZ.
+            Kurmak için RideAtlas.ipa dosyasını Sideloadly ile kendi Apple
+            ID'niz/Developer hesabınızla imzalayıp iPhone'unuza yükleyin.
+            iCloud yedekleme özelliğinin çalışması için "iCloud.com.rideatlas.rideatlas"
+            container'ının Apple Developer hesabınızda tanımlı olması gerekir.
+          files: build/ios/ipa/RideAtlas.ipa
+          make_latest: false
