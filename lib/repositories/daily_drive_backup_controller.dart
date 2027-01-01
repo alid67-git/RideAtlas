@@ -15,6 +15,9 @@ const _enabledKey = 'daily_drive_backup_enabled';
 const _folderUriKey = 'daily_drive_backup_folder_uri';
 const _folderNameKey = 'daily_drive_backup_folder_name';
 const _backedUpDaysKey = 'daily_drive_backup_days';
+const _icloudEnabledKey = 'daily_icloud_backup_enabled';
+const _icloudUriKey = 'daily_icloud_backup_folder_uri';
+const _icloudNameKey = 'daily_icloud_backup_folder_name';
 
 /// Outcome of a catch-up / one-shot backup pass over the track points.
 class DailyBackupRunResult {
@@ -45,6 +48,9 @@ class DailyDriveBackupController extends ChangeNotifier {
   bool _enabled = false;
   String? _folderUri;
   String? _folderName;
+  bool _icloudEnabled = false;
+  String? _icloudUri;
+  String? _icloudName;
   final Set<String> _backedUpDays = {};
   bool _busy = false;
   String? _lastError;
@@ -57,12 +63,24 @@ class DailyDriveBackupController extends ChangeNotifier {
   bool get isLoading => _loading;
   bool get enabled => _enabled;
   bool get isConfigured =>
-      BackupFolderBridge.isSupported &&
-      _enabled &&
-      _folderUri != null &&
-      _folderUri!.isNotEmpty;
+      BackupFolderBridge.isSupported && _destinations.isNotEmpty;
   String? get folderName => _folderName;
   String? get folderUri => _folderUri;
+  bool get icloudEnabled => _icloudEnabled;
+  String? get icloudFolderName => _icloudName;
+
+  List<({String id, String uri})> get _destinations {
+    final out = <({String id, String uri})>[];
+    if (_enabled && _folderUri != null && _folderUri!.isNotEmpty) {
+      out.add((id: 'drive', uri: _folderUri!));
+    }
+    if (_icloudEnabled && _icloudUri != null && _icloudUri!.isNotEmpty) {
+      out.add((id: 'icloud', uri: _icloudUri!));
+    }
+    return out;
+  }
+
+  String _dayKey(String destination, String day) => '$destination:$day';
   bool get isBusy => _busy;
   String? get lastError => _lastError;
   String? get lastSuccessKey => _lastSuccessKey;
@@ -75,10 +93,16 @@ class DailyDriveBackupController extends ChangeNotifier {
     _enabled = box.get(_enabledKey) == '1';
     _folderUri = box.get(_folderUriKey);
     _folderName = box.get(_folderNameKey);
+    _icloudEnabled = box.get(_icloudEnabledKey) == '1';
+    _icloudUri = box.get(_icloudUriKey);
+    _icloudName = box.get(_icloudNameKey);
     final rawDays = box.get(_backedUpDaysKey);
     _backedUpDays
       ..clear()
-      ..addAll(_decodeDaySet(rawDays));
+      ..addAll(_decodeDaySet(rawDays).map((day) {
+        // Older builds stored bare yyyy-MM-dd for the Drive folder.
+        return day.contains(':') ? day : 'drive:$day';
+      }));
     _loading = false;
     notifyListeners();
   }
@@ -95,7 +119,10 @@ class DailyDriveBackupController extends ChangeNotifier {
   Future<void> forgetBackedUpDays(Iterable<DateTime> days) async {
     var changed = false;
     for (final day in days) {
-      if (_backedUpDays.remove(dayBackupKey(day))) changed = true;
+      final key = dayBackupKey(day);
+      if (_backedUpDays.remove(key)) changed = true;
+      if (_backedUpDays.remove('drive:$key')) changed = true;
+      if (_backedUpDays.remove('icloud:$key')) changed = true;
     }
     if (!changed) return;
     final box = await Hive.openBox<String>(_metaBoxName);
@@ -103,17 +130,31 @@ class DailyDriveBackupController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> pickFolder() async {
+  Future<bool> pickFolder({String destination = 'drive'}) async {
     final picked = await BackupFolderBridge.pickFolder();
     if (picked == null) return false;
-    _folderUri = picked.uri;
-    _folderName = picked.name;
     final box = await Hive.openBox<String>(_metaBoxName);
-    await box.put(_folderUriKey, picked.uri);
-    await box.put(_folderNameKey, picked.name);
+    if (destination == 'icloud') {
+      _icloudUri = picked.uri;
+      _icloudName = picked.name;
+      await box.put(_icloudUriKey, picked.uri);
+      await box.put(_icloudNameKey, picked.name);
+    } else {
+      _folderUri = picked.uri;
+      _folderName = picked.name;
+      await box.put(_folderUriKey, picked.uri);
+      await box.put(_folderNameKey, picked.name);
+    }
     _lastError = null;
     notifyListeners();
     return true;
+  }
+
+  Future<void> setICloudEnabled(bool value) async {
+    _icloudEnabled = value;
+    final box = await Hive.openBox<String>(_metaBoxName);
+    await box.put(_icloudEnabledKey, value ? '1' : '0');
+    notifyListeners();
   }
 
   Future<void> clearFolder() async {
@@ -185,7 +226,10 @@ class DailyDriveBackupController extends ChangeNotifier {
     for (final day in localDaysInPoints(points)) {
       if (!includeToday && !day.isBefore(today)) continue;
       final key = dayBackupKey(day);
-      if (!rewriteExisting && _backedUpDays.contains(key)) {
+      final already = _destinations.every(
+        (dest) => _backedUpDays.contains(_dayKey(dest.id, key)),
+      );
+      if (!rewriteExisting && already) {
         skipped++;
         continue;
       }
@@ -215,7 +259,12 @@ class DailyDriveBackupController extends ChangeNotifier {
     if (!isConfigured) return false;
     final key = dayBackupKey(day);
     if (_inFlight.contains(key)) return true;
-    if (!force && _backedUpDays.contains(key)) return true;
+    final destinations = _destinations;
+    if (!force &&
+        destinations.isNotEmpty &&
+        destinations.every((dest) => _backedUpDays.contains(_dayKey(dest.id, key)))) {
+      return true;
+    }
 
     final gpx = buildDayBackupGpx(allPoints: allPoints, day: day);
     if (gpx == null) return false;
@@ -225,17 +274,23 @@ class DailyDriveBackupController extends ChangeNotifier {
     _lastError = null;
     notifyListeners();
     try {
-      final uri = _folderUri!;
-      final ok = await BackupFolderBridge.writeFile(
-        uri: uri,
-        fileName: dayBackupFileName(day),
-        bytes: Uint8List.fromList(utf8.encode(gpx)),
-      );
-      if (!ok) {
-        _lastError = key;
-        return false;
+      var allOk = destinations.isNotEmpty;
+      for (final dest in destinations) {
+        final mark = _dayKey(dest.id, key);
+        if (!force && _backedUpDays.contains(mark)) continue;
+        final ok = await BackupFolderBridge.writeFile(
+          uri: dest.uri,
+          fileName: dayBackupFileName(day),
+          bytes: Uint8List.fromList(utf8.encode(gpx)),
+        );
+        if (!ok) {
+          allOk = false;
+          _lastError = key;
+          continue;
+        }
+        _backedUpDays.add(mark);
       }
-      _backedUpDays.add(key);
+      if (!allOk) return false;
       _lastSuccessKey = key;
       final box = await Hive.openBox<String>(_metaBoxName);
       await box.put(_backedUpDaysKey, _encodeDaySet(_backedUpDays));
