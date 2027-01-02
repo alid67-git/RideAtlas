@@ -289,9 +289,9 @@ class _DailyDriveBackupHostState extends State<_DailyDriveBackupHost>
 }
 
 /// Wires up [CarBridge] once both [GpsRecorder] and [RouteRepository] are
-/// available from the providers above it, so the Android Auto screen has a
+/// available from the providers above it, so the car screen has a
 /// live state feed and a way to save a finished ride for the whole app
-/// session. No-op on non-Android platforms (see [CarBridge]'s constructor).
+/// session. No-op outside Android and iOS (see [CarBridge]'s constructor).
 class _CarBridgeGate extends StatefulWidget {
   const _CarBridgeGate({required this.child});
 

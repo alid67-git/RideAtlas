@@ -45,6 +45,9 @@ workflows:
         script: |
           flutter pub get
           flutter build ios --config-only --release
+      - name: Enable CarPlay if the profile allows it
+        script: python3 ios/enable_carplay.py "$BUNDLE_ID"
+
       - name: Install CocoaPods
         script: |
           if [ -f ios/Podfile ]; then
@@ -184,6 +187,9 @@ workflows:
         script: |
           flutter pub get
           flutter build ios --config-only --release
+
+      - name: Enable CarPlay if the profile allows it
+        script: python3 ios/enable_carplay.py "$BUNDLE_ID"
 
       - name: Install CocoaPods
         script: |

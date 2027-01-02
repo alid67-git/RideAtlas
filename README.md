@@ -39,6 +39,19 @@ Telefon UDID’i DayAtlas’takiyle aynı varsayılan (`REGISTER_DEVICE_UDID`); 
 
 Mac / Xcode şart değil.
 
+### Apple CarPlay
+
+CarPlay ekranı (`ios/Runner/CarPlaySceneDelegate.swift`) Apple’ın **Driving Task** kategorisini kullanır: kaydı başlat, duraklat/devam et, bitir ve kaydet; mesafe, süre ve rakım. Bu kategoride harita yoktur ve değerler en sık 10 saniyede bir yenilenir.
+
+Apple izni olmadan imzalama bozulmasın diye CarPlay varsayılan olarak kapalıdır. Açmak için:
+
+1. Hesap sahibi olarak https://developer.apple.com/carplay/ adresinden **CarPlay Driving Task** iznini iste.
+2. Onay gelince Certificates, IDs & Profiles → Identifiers → `com.rideatlas.rideatlas` → CarPlay Driving Task’ı etkinleştir.
+3. Eski `com.rideatlas.rideatlas` App Store profilini sil (Codemagic eski profili yeniden kullanır). Ad Hoc profili zaten her derlemede yenilenir.
+4. Codemagic’te `ios-testflight` veya `ios-adhoc` çalıştır. `ios/enable_carplay.py` izni profilde görünce CarPlay’i açar; logda `CarPlay enabled for this build.` yazar.
+
+Sideloadly ile kurarken `ios-adhoc` IPA’sını **Normal Install** moduyla yükle; bu mod imzayı değiştirmez. Varsayılan Apple ID ile yeniden imzalama CarPlay iznini düşürebilir. Telefonun UDID’si Ad Hoc profilinde kayıtlı olmalı.
+
 ## Özellikler
 
 - `.gpx`, `.kml` ve `.kmz` dosyası içe aktarma ve cihazda saklama

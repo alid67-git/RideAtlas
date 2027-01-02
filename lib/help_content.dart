@@ -250,7 +250,8 @@ const _helpSectionsTr = <HelpSection>[
         '(sürüş güvenliği kuralları gereği araba ekranından isim '
         'yazılamaz, kayıt otomatik bir isimle kaydedilir). Bunun için '
         'telefon uygulamasının en az bir kez açılmış olması yeterli. '
-        'CarPlay desteği şu an yok - Apple\'ın özel izni gerekiyor.',
+        'CarPlay ekranı hazır (kaydı başlat, duraklat, bitir; mesafe, '
+        'süre ve rakım); Apple\'ın özel izni verilince açılır.',
   ),
   HelpSection(
     title: 'Dışa aktarma',
@@ -515,9 +516,9 @@ const _helpSectionsEn = <HelpSection>[
         'distance show there too, and pause/resume and finish work as '
         'well (driver-safety rules mean the car screen can\'t type a '
         'name, so it saves under an automatic one). The phone app just '
-        'needs to have been opened at least once first. There\'s no '
-        'CarPlay support yet - that needs a special entitlement from '
-        'Apple.',
+        'needs to have been opened at least once first. A CarPlay screen '
+        '(start, pause, finish; distance, duration, altitude) is built '
+        'and turns on once Apple grants its special entitlement.',
   ),
   HelpSection(
     title: 'Exporting',
@@ -801,8 +802,9 @@ const _helpSectionsDe = <HelpSection>[
         '(aus Gründen der Fahrsicherheit kann am Autobildschirm kein Name '
         'eingegeben werden, die Aufzeichnung wird automatisch benannt '
         'gespeichert). Die Telefon-App muss dafür nur einmal geöffnet '
-        'worden sein. CarPlay wird noch nicht unterstützt - dafür ist '
-        'eine besondere Berechtigung von Apple nötig.',
+        'worden sein. Ein CarPlay-Bildschirm (Start, Pause, Beenden; '
+        'Strecke, Dauer, Höhe) ist fertig und wird aktiv, sobald Apple '
+        'die besondere Berechtigung erteilt.',
   ),
   HelpSection(
     title: 'Exportieren',
