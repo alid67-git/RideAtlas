@@ -15,6 +15,7 @@ import '../models/gpx_route.dart';
 import '../repositories/vehicle_icon_controller.dart';
 import '../services/app_update_controller.dart';
 import '../services/daily_analysis.dart' show colorForDay;
+import '../services/car_bridge.dart';
 import '../services/gps_recorder.dart';
 import '../services/live_location.dart';
 import '../services/map_camera_fit.dart';
@@ -120,10 +121,13 @@ class _HomeMapScreenState extends State<HomeMapScreen> {
     try {
       final recorder = context.read<GpsRecorder>();
       final l10n = AppLocalizations.of(context)!;
-      final restored = await recorder.tryRestoreInterruptedSession(
-        androidNotificationTitle: l10n.recordingNotificationTitle,
-        androidNotificationText: l10n.recordingNotificationText,
-      );
+      // CarPlay may already have restored or started the ride before this
+      // screen was built.
+      final restored = CarBridge.ownsActiveRide(recorder) ||
+          await recorder.tryRestoreInterruptedSession(
+            androidNotificationTitle: l10n.recordingNotificationTitle,
+            androidNotificationText: l10n.recordingNotificationText,
+          );
       if (!restored || !mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute(

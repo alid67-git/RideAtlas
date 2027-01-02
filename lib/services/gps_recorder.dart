@@ -394,6 +394,19 @@ class GpsRecorder extends ChangeNotifier {
   Future<bool> tryRestoreInterruptedSession({
     String androidNotificationTitle = 'RideAtlas',
     String androidNotificationText = 'Recording your ride',
+  }) {
+    // CarPlay and the home screen may both ask during launch; share one run.
+    return _restoreInFlight ??= _restoreInterruptedSession(
+      androidNotificationTitle: androidNotificationTitle,
+      androidNotificationText: androidNotificationText,
+    ).whenComplete(() => _restoreInFlight = null);
+  }
+
+  Future<bool>? _restoreInFlight;
+
+  Future<bool> _restoreInterruptedSession({
+    required String androidNotificationTitle,
+    required String androidNotificationText,
   }) async {
     if (!NativeRecording.isSupported || !isIdle) return false;
 
