@@ -50,7 +50,7 @@ Apple izni olmadan imzalama bozulmasın diye CarPlay varsayılan olarak kapalıd
 3. Eski `com.rideatlas.rideatlas` App Store profilini sil (Codemagic eski profili yeniden kullanır). Ad Hoc profili zaten her derlemede yenilenir.
 4. Codemagic’te `ios-testflight` veya `ios-adhoc` çalıştır. `ios/enable_carplay.py` izni profilde görünce CarPlay’i açar; logda `CarPlay enabled for this build.` yazar.
 
-Sideloadly ile yeniden imzalanan IPA’da CarPlay izni taşınmaz.
+Sideloadly ile kurarken `ios-adhoc` IPA’sını **Normal Install** moduyla yükle; bu mod imzayı değiştirmez. Varsayılan Apple ID ile yeniden imzalama CarPlay iznini düşürebilir. Telefonun UDID’si Ad Hoc profilinde kayıtlı olmalı.
 
 ## Özellikler
 
