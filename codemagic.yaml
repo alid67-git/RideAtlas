@@ -29,7 +29,11 @@ workflows:
         script: keychain initialize
       - name: Fetch signing files from Apple
         script: |
+          # Exact match: Sideloadly registers extra IDs such as
+          # com.rideatlas.rideatlas.<TEAMID> with the same name, and two
+          # profiles created in the same second collide (409).
           app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --strict-match-identifier \
             --type IOS_APP_STORE \
             --create
       - name: Add certificates to keychain
@@ -173,7 +177,11 @@ workflows:
       - name: Fetch Ad Hoc signing files from Apple
         script: |
           set -euo pipefail
+          # Exact match: Sideloadly registers extra IDs such as
+          # com.rideatlas.rideatlas.<TEAMID> with the same name, and two
+          # profiles created in the same second collide (409).
           app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --strict-match-identifier \
             --type IOS_APP_ADHOC \
             --create
 
